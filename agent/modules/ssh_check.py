@@ -5,7 +5,7 @@ import socket
 
 import paramiko
 
-from ._scope import normalize_public_host
+from ._scope import normalize_public_host, resolve_public_addresses
 
 
 SSH_PORT = 22
@@ -20,7 +20,18 @@ def module_ssh_check(target: str) -> dict:
     try:
         host = normalize_public_host(target)
         result["target"] = host
-        sock = socket.create_connection((host, SSH_PORT), timeout=SSH_TIMEOUT)
+        addresses = resolve_public_addresses(host)
+
+        last_error = None
+        for address in addresses:
+            try:
+                sock = socket.create_connection((address, SSH_PORT), timeout=SSH_TIMEOUT)
+                break
+            except OSError as exc:
+                last_error = exc
+        if sock is None:
+            raise last_error or OSError("no validated address could be reached")
+
         transport = paramiko.Transport(sock)
         transport.start_client(timeout=SSH_TIMEOUT)
 
