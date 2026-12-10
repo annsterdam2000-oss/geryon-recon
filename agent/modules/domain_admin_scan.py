@@ -3,14 +3,18 @@
 The module checks a small fixed port/path set, does not authenticate, does
 not follow redirects, and never reads response bodies or file contents.
 A 200 response is only a candidate signal, not proof of an exposed panel/file.
+Target DNS is resolved once per host; all target connections use those
+validated public IPs while preserving the hostname for HTTP Host and TLS SNI.
 """
+import http.client
 import ipaddress
 import socket
+import ssl
 import time
 
 import requests
 
-from ._scope import normalize_public_host
+from ._scope import normalize_public_host, resolve_public_addresses
 
 
 PORTS = (80, 443, 8080, 22, 3306)
@@ -45,56 +49,74 @@ def _discover_subdomains(root: str) -> list:
         for item in response.json():
             for candidate in item.get("name_value", "").splitlines():
                 candidate = candidate.strip().lower().lstrip("*.")
-                if candidate and _in_scope(candidate, root):
-                    names.add(candidate)
+                if not candidate:
+                    continue
+                try:
+                    normalized = normalize_public_host(candidate)
+                except ValueError:
+                    continue
+                if _in_scope(normalized, root):
+                    names.add(normalized)
         return sorted(names)[:MAX_HOSTS]
     except Exception:
         return []
 
 
-def _public_host(host: str) -> bool:
+def _check_port(addresses: tuple, port: int):
+    """Return the validated IP that accepted the TCP connection, if any."""
+    for address in addresses:
+        try:
+            with socket.create_connection((address, port), timeout=CONNECT_TIMEOUT):
+                return address
+        except OSError:
+            continue
+    return None
+
+
+def _head_request(host: str, address: str, port: int, path: str) -> dict:
+    """Send one HEAD request to a pinned IP, retaining hostname-based TLS SNI."""
+    sock = None
+    response = None
     try:
-        records = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-        addresses = {ipaddress.ip_address(item[4][0]) for item in records}
-        return bool(addresses) and all(addr.is_global for addr in addresses)
-    except (OSError, ValueError):
-        return False
+        sock = socket.create_connection((address, port), timeout=HTTP_TIMEOUT)
+        sock.settimeout(HTTP_TIMEOUT)
+        if WEB_PORTS[port] == "https":
+            context = ssl.create_default_context()
+            sock = context.wrap_socket(sock, server_hostname=host)
 
-
-def _check_port(host: str, port: int) -> bool:
-    try:
-        with socket.create_connection((host, port), timeout=CONNECT_TIMEOUT):
-            return True
-    except OSError:
-        return False
-
-
-def _check_web_paths(host: str, port: int) -> list:
-    scheme = WEB_PORTS[port]
-    findings = []
-    session = requests.Session()
-    session.headers.update({"User-Agent": "Geryon-Recon/1.0"})
-    try:
-        for path in PATHS:
-            try:
-                response = session.head(
-                    f"{scheme}://{host}:{port}{path}",
-                    timeout=HTTP_TIMEOUT,
-                    allow_redirects=False,
-                )
-                code = response.status_code
-                findings.append({
-                    "path": path,
-                    "status_code": code,
-                    "candidate": code == 200,
-                    "location": response.headers.get("Location"),
-                    "content_type": response.headers.get("Content-Type"),
-                })
-            except requests.RequestException as exc:
-                findings.append({"path": path, "error": type(exc).__name__})
-            time.sleep(0.15)
+        host_header = host if port in (80, 443) else f"{host}:{port}"
+        request = (
+            f"HEAD {path} HTTP/1.1\r\n"
+            f"Host: {host_header}\r\n"
+            "User-Agent: Geryon-Recon/1.0\r\n"
+            "Accept: */*\r\n"
+            "Connection: close\r\n\r\n"
+        )
+        sock.sendall(request.encode("ascii"))
+        response = http.client.HTTPResponse(sock)
+        response.begin()
+        return {
+            "path": path,
+            "status_code": response.status,
+            "candidate": response.status == 200,
+            "location": response.getheader("Location"),
+            "content_type": response.getheader("Content-Type"),
+        }
     finally:
-        session.close()
+        if response is not None:
+            response.close()
+        if sock is not None:
+            sock.close()
+
+
+def _check_web_paths(host: str, address: str, port: int) -> list:
+    findings = []
+    for path in PATHS:
+        try:
+            findings.append(_head_request(host, address, port, path))
+        except (OSError, ssl.SSLError, http.client.HTTPException, UnicodeError) as exc:
+            findings.append({"path": path, "error": type(exc).__name__})
+        time.sleep(0.15)
     return findings
 
 
@@ -112,14 +134,22 @@ def module_domain_admin_scan(target: str) -> dict:
 
         candidates = sorted(set([root] + _discover_subdomains(root)))[:MAX_HOSTS]
         for host in candidates:
-            if not _in_scope(host, root) or not _public_host(host):
+            if not _in_scope(host, root):
                 continue
+            try:
+                addresses = resolve_public_addresses(host)
+            except ValueError:
+                continue
+
             host_result = {"host": host, "open_ports": [], "http": {}}
             for port in PORTS:
-                if _check_port(host, port):
+                connected_ip = _check_port(addresses, port)
+                if connected_ip is not None:
                     host_result["open_ports"].append(port)
                     if port in WEB_PORTS:
-                        host_result["http"][str(port)] = _check_web_paths(host, port)
+                        host_result["http"][str(port)] = _check_web_paths(
+                            host, connected_ip, port
+                        )
             result["hosts_checked"].append(host_result)
         result["hosts_count"] = len(result["hosts_checked"])
         result["note"] = (
