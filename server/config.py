@@ -17,6 +17,8 @@ SIMPLE_MODULES = [
     "email",
     "email_reg",
     "domain",
+    "domain_admin_scan",
+    "ssh_check",
     "ip",
     "phone",
     "person",
