@@ -70,15 +70,15 @@ function escapeHtml(s) {
 function formatHardware(hw) {
     if (!hw || !hw.available) return "";
     const parts = [];
-    if (hw.cpu_load)  parts.push(`CPU ${hw.cpu_load}`);
-    if (hw.cpu_temp)  parts.push(`${hw.cpu_temp}`);
-    if (hw.gpu_load)  parts.push(`GPU ${hw.gpu_load}`);
-    if (hw.gpu_temp)  parts.push(`${hw.gpu_temp}`);
-    if (hw.ram_used)  parts.push(`RAM ${hw.ram_used}`);
-    if (hw.disk_free && hw.disk_total) {
-        const pct = hw.disk_used_pct ? ` ${hw.disk_used_pct}` : "";
+    if (hw.cpu_load != null && hw.cpu_load !== "") parts.push(`CPU ${hw.cpu_load}`);
+    if (hw.cpu_temp != null && hw.cpu_temp !== "") parts.push(`${hw.cpu_temp}`);
+    if (hw.gpu_load != null && hw.gpu_load !== "") parts.push(`GPU ${hw.gpu_load}`);
+    if (hw.gpu_temp != null && hw.gpu_temp !== "") parts.push(`${hw.gpu_temp}`);
+    if (hw.ram_used != null && hw.ram_used !== "") parts.push(`RAM ${hw.ram_used}`);
+    if (hw.disk_free != null && hw.disk_free !== "" && hw.disk_total != null && hw.disk_total !== "") {
+        const pct = hw.disk_used_pct != null && hw.disk_used_pct !== "" ? ` ${hw.disk_used_pct}` : "";
         parts.push(`SSD ${hw.disk_free}/${hw.disk_total}${pct}`);
-    } else if (hw.disk_free) {
+    } else if (hw.disk_free != null && hw.disk_free !== "") {
         parts.push(`SSD ${hw.disk_free}`);
     }
     return parts.join(" · ");
@@ -123,7 +123,7 @@ export function renderBots(bots, botsEl, onRefresh) {
                 <div class="modules"></div>
             `;
             card.querySelector(".rm").onclick = () =>
-                fetch(`/remove/bot/${b.bot_id}`, {method: "POST"}).then(onRefresh);
+                fetch(`/remove/bot/${encodeURIComponent(b.bot_id)}`, {method: "POST"}).then(onRefresh);
             botsEl.appendChild(card);
             botCards[b.bot_id] = card;
         }
@@ -136,7 +136,9 @@ export function renderBots(bots, botsEl, onRefresh) {
             (b.hostname ? ` · host: ${b.hostname}` : "");
 
         const statusEl = card.querySelector(".status");
-        statusEl.innerHTML = `<span class="sdot"></span>${b.status}`;
+        const statusDot = document.createElement("span");
+        statusDot.className = "sdot";
+        statusEl.replaceChildren(statusDot, document.createTextNode(String(b.status ?? "")));
 
         card.querySelector(".info").textContent = `${b.info.os} · ${b.info.user}`;
 
@@ -157,7 +159,7 @@ export function renderBots(bots, botsEl, onRefresh) {
             const group = MODULE_GROUPS[m] || "tech";
             const lore  = MODULE_LORE[m];
             const tip   = lore ? ` data-tooltip="${escapeHtml(lore)}"` : "";
-            return `<span class="mod mod-${group}"${tip}>${SPHERE_SVG}${m}</span>`;
+            return `<span class="mod mod-${group}"${tip}>${SPHERE_SVG}${escapeHtml(m)}</span>`;
         }).join("");
         if (b.current_task) {
             html += `<span class="mod mod-busy" data-tooltip="Выполняет задачу">${SPHERE_SVG}busy: ${escapeHtml(b.current_task)}</span>`;
