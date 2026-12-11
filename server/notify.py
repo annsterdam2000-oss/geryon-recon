@@ -119,9 +119,6 @@ def _fields_email(r, fields):
         fields.append({"name": "Gravatar", "value": "❌ нет", "inline": True})
 
 
-def _fields_email_reg(r):
-    pass
-
 
 def _fields_email_reg(r, fields):
     reg = r.get("registered", []) or []
