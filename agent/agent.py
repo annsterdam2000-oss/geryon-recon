@@ -40,28 +40,47 @@ def handle_task(client: ServerClient, task: dict):
           f"{task.get('target', task.get('url', ''))}")
     t0 = time.time()
 
-    func = MODULE_FUNCS.get(task_type)
-    if func is None:
-        status = "failed"
-        result = {}
-        error = f"unsupported task type: {task_type}"
-    else:
-        try:
-            if task_type == "http_check":
-                result = func(task)
-            else:
-                result = func(task["target"])
-            status = "failed" if result.get("error") else "done"
-            error = result.get("error", "")
-        except Exception as e:
+    # Пока модуль выполняется, продолжаем сообщать серверу, что агент жив.
+    # Сервер не выдаст вторую задачу: у этого агента уже заполнен current_task.
+    heartbeat_stop = threading.Event()
+
+    def keep_alive():
+        while not heartbeat_stop.wait(HEARTBEAT_INTERVAL):
+            try:
+                client.heartbeat()
+            except Exception as e:
+                print(f"[!] keep-alive heartbeat failed: {e}")
+
+    heartbeat_thread = threading.Thread(target=keep_alive, daemon=True)
+    heartbeat_thread.start()
+
+    try:
+        func = MODULE_FUNCS.get(task_type)
+        if func is None:
             status = "failed"
             result = {}
-            error = str(e)
+            error = f"unsupported task type: {task_type}"
+        else:
+            try:
+                if task_type == "http_check":
+                    result = func(task)
+                else:
+                    result = func(task["target"])
+                status = "failed" if result.get("error") else "done"
+                error = result.get("error", "")
+            except Exception as e:
+                status = "failed"
+                result = {}
+                error = str(e)
+    finally:
+        # Останавливаем пульс до отправки результата: сервер сначала должен
+        # освободить current_task, и только следующий цикл запросит новую задачу.
+        heartbeat_stop.set()
+        heartbeat_thread.join()
 
     elapsed = round(time.time() - t0, 2)
     print(f"[=] task {task_id} -> {status} за {elapsed}с")
     client.send_result(task_id, status, result, error)
-
 
 def agent_loop(fallback_name: str = "agent"):
     # Теперь SERVER берется из конфига сверху
