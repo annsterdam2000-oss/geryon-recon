@@ -159,6 +159,6 @@ http://127.0.0.1:5555
 
 ## Автор и проект
 
-**REP_DOTA 2** — [GitHub](https://github.com/annsterdam2000-oss).
+**RAPTURE** — [GitHub](https://github.com/annsterdam2000-oss).
 
 Проект также представлен в [XERJ Corpus Hub](https://hub.xerj.org/contributors/annsterdam2000-oss).
