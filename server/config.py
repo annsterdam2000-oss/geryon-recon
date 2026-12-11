@@ -35,5 +35,11 @@ HOST = "0.0.0.0"
 PORT = 5555
 
 # --- Секретный ключ для API ---
-# Если переменной окружения нет, используется дефолтный ключ (поменяй его на свой!)
-API_TOKEN = os.getenv("GERYON_API_TOKEN", "geryon_secret_key_2026")
+# Ключ обязателен: сервер не должен запускаться с известным значением по умолчанию.
+API_TOKEN = os.getenv("GERYON_API_TOKEN")
+
+if not API_TOKEN:
+    raise RuntimeError(
+        "Не задан GERYON_API_TOKEN. "
+        "Укажи API-ключ в переменных окружения или файле .env."
+    )

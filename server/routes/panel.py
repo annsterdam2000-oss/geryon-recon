@@ -33,13 +33,13 @@ async def create_task(req: TaskReq):
     return {"ok": True, "task_id": task_id}
 
 
-@router.get("/bots")
+@router.get("/bots", dependencies=[Depends(verify_token)])
 async def get_bots():
     cleanup()
     return bots_snapshot()
 
 
-@router.get("/tasks")
+@router.get("/tasks", dependencies=[Depends(verify_token)])
 async def get_tasks():
     cleanup()
     return tasks_snapshot()
