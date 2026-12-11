@@ -1,13 +1,13 @@
 # server/models.py
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel
+from typing import Any, Dict, List, Literal, Optional
+from pydantic import BaseModel, Field
 
 
 class RegisterReq(BaseModel):
     hostname: str = "unknown"
     os: str = "unknown"
     user: str = "unknown"
-    modules: List[str] = []
+    modules: List[str] = Field(default_factory=list)
     hardware: Optional[Dict[str, Any]] = None   # ← новое
 
 
@@ -29,6 +29,6 @@ class HeartbeatReq(BaseModel):                  # ← новое
 class ResultReq(BaseModel):
     task_id: str
     bot_id: str
-    status: str
-    result: dict = {}
+    status: Literal["done", "failed"]
+    result: Dict[str, Any] = Field(default_factory=dict)
     error: str = ""
