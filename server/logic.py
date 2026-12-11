@@ -117,10 +117,13 @@ def recompute_parents():
                     # Если агент присылает result с полем found, используем его.
                     # Если нет — считаем, что раз статус done, то ник найден.
                     res = s.get("result", {})
-                    if isinstance(res, dict) and "found" in res:
-                        is_found = res["found"]
-                    else:
-                        is_found = True 
+                    if isinstance(res, dict):
+                        # http_check сообщает результат через status: found/not_found.
+                        # Старые результаты с булевым found тоже остаются совместимыми.
+                        if res.get("status") in ("found", "not_found"):
+                            is_found = res["status"] == "found"
+                        else:
+                            is_found = res.get("found") is True
                         
                 if is_found:
                     found_count += 1
