@@ -78,6 +78,13 @@ def save_task(task: dict):
         conn.commit()
 
 
+def delete_task(task_id: str):
+    """Удаляет задачу из постоянного хранилища."""
+    with get_conn() as conn:
+        conn.execute("DELETE FROM tasks WHERE task_id = ?", (task_id,))
+        conn.commit()
+
+
 def load_all_tasks() -> List[dict]:
     """Список задач для state.load_from_db()."""
     out = []
