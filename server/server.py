@@ -41,6 +41,12 @@ async def get_menu():
     return FileResponse(PANEL_DIR / "menu.html")
 
 
+@app.get("/analytics")
+async def get_analytics():
+    """Страница аналитики и экспорта отчётов."""
+    return FileResponse(PANEL_DIR / "analytics.html")
+
+
 @app.get("/panel")
 async def get_panel():
     """Красивая ссылка для панели."""
