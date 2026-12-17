@@ -18,6 +18,88 @@
   }
   function showError(error) { errorBox.textContent = error.message || String(error); }
 
+
+  function renderTimeline(timeline) {
+    const container = $("timeline-chart");
+    container.replaceChildren();
+    const items = (timeline || []).slice(-30);
+    if (!items.length) {
+      container.textContent = "Пока нет данных для временной шкалы.";
+      return;
+    }
+    const svgNs = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNs, "svg");
+    const width = 760, height = 220;
+    const left = 42, top = 16, plotWidth = 700, plotHeight = 150;
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Количество результатов по дням");
+    const maxCount = Math.max(1, ...items.map((item) => Number(item.count) || 0));
+    const slot = plotWidth / items.length;
+    const barWidth = Math.max(4, Math.min(18, slot * 0.66));
+
+    const axis = document.createElementNS(svgNs, "line");
+    axis.setAttribute("x1", String(left));
+    axis.setAttribute("x2", String(left + plotWidth));
+    axis.setAttribute("y1", String(top + plotHeight));
+    axis.setAttribute("y2", String(top + plotHeight));
+    axis.setAttribute("class", "timeline-axis");
+    svg.appendChild(axis);
+
+    const labelStep = Math.max(1, Math.ceil(items.length / 7));
+    items.forEach((item, index) => {
+      const count = Math.max(0, Number(item.count) || 0);
+      const barHeight = count / maxCount * plotHeight;
+      const x = left + index * slot + (slot - barWidth) / 2;
+      const y = top + plotHeight - barHeight;
+      const bar = document.createElementNS(svgNs, "rect");
+      bar.setAttribute("x", String(x));
+      bar.setAttribute("y", String(y));
+      bar.setAttribute("width", String(barWidth));
+      bar.setAttribute("height", String(Math.max(0, barHeight)));
+      bar.setAttribute("rx", "2");
+      bar.setAttribute("class", "timeline-bar");
+      const title = document.createElementNS(svgNs, "title");
+      title.textContent = `${item.date}: ${count} результатов`;
+      bar.appendChild(title);
+      svg.appendChild(bar);
+
+      if (index % labelStep === 0 || index === items.length - 1) {
+        const label = document.createElementNS(svgNs, "text");
+        label.setAttribute("x", String(left + index * slot + slot / 2));
+        label.setAttribute("y", String(top + plotHeight + 20));
+        label.setAttribute("text-anchor", "middle");
+        label.setAttribute("class", "timeline-label");
+        label.textContent = String(item.date || "").slice(5);
+        svg.appendChild(label);
+      }
+    });
+    container.appendChild(svg);
+  }
+
+  function renderModuleStats(byModule) {
+    const body = $("module-body");
+    body.replaceChildren();
+    const entries = Object.entries(byModule || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    for (const [moduleName, count] of entries) {
+      const row = document.createElement("tr");
+      const name = document.createElement("td");
+      name.textContent = moduleName;
+      const total = document.createElement("td");
+      total.textContent = String(count);
+      row.append(name, total);
+      body.appendChild(row);
+    }
+    if (!entries.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 2;
+      cell.textContent = "Пока нет результатов.";
+      row.appendChild(cell);
+      body.appendChild(row);
+    }
+  }
+
   function renderEntityGraph(graph) {
     const container = $("entity-graph");
     container.replaceChildren();
@@ -150,6 +232,8 @@
     $("success-results").textContent = data.by_status.success || 0;
     $("partial-results").textContent = data.by_status.partial || 0;
     $("failed-results").textContent = data.by_status.failed || 0;
+    renderTimeline(data.timeline || []);
+    renderModuleStats(data.by_module || {});
     const graph = data.entity_graph || { nodes: [], edges: [], node_count: 0, edge_count: 0 };
     $("graph-summary").textContent = `Идентификаторов: ${graph.node_count} · Явных связей: ${graph.edge_count}${data.truncated ? " · граф ограничен первыми 10 000 результатов" : ""}`;
     renderEntityGraph(graph);
