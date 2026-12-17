@@ -10,6 +10,7 @@ from .contracts import (
 )
 from .registry import ModuleCatalog, ModuleRegistrationError
 from .legacy import legacy_result_to_envelope
+from .persistence import ResultConflictError, SQLiteResultStore
 
 __all__ = [
     "AgentDescriptor",
@@ -20,5 +21,7 @@ __all__ = [
     "ResultError",
     "ResultSource",
     "TargetRef",
+    "ResultConflictError",
+    "SQLiteResultStore",
     "legacy_result_to_envelope",
 ]
