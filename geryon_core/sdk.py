@@ -64,7 +64,7 @@ def _schema_errors(value: Any, schema: dict[str, Any], path: str = "$") -> list[
     }
     if expected in type_map:
         actual = type_map[expected]
-        if not isinstance(value, actual) or (expected == "integer" and isinstance(value, bool)):
+        if not isinstance(value, actual) or (expected in {"integer", "number"} and isinstance(value, bool)):
             return [f"{path} must be {expected}"]
     errors: list[str] = []
     if isinstance(value, dict):
