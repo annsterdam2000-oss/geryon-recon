@@ -62,17 +62,16 @@ def _expire_agent_lease(task_id: str, task: dict, now: float) -> bool:
     attempts = int(task.get("attempt", 1))
     max_attempts = int(task.get("max_attempts", DEFAULT_MAX_ATTEMPTS))
     if attempts >= max_attempts:
-        task["status"] = "failed"
+        transition_task(task, "failed", actor="scheduler", event="task:lease_expired", details={"attempt": attempts})
         task["error"] = "agent lease expired; maximum attempts reached"
         task["finished_at"] = now
     else:
-        task["status"] = "pending"
+        transition_task(task, "pending", actor="scheduler", event="task:lease_expired", details={"attempt": attempts})
         task["bot_id"] = None
         task["started_at"] = None
         task["attempt"] = attempts + 1
     task["lease_expires_at"] = None
     task["lease_issued_at"] = None
-    record_task_event(task, "task:lease_expired", actor="scheduler", details={"attempt": attempts})
     db.save_task(task)
     if agent_id:
         _clear_agent_task(agent_id, task_id)
@@ -301,9 +300,11 @@ async def retry_task(task_id: str):
 
     if isinstance(task.get("subtasks"), list):
         # The parent becomes pending again when failed children are requeued.
-        task["status"] = "pending"
+        transition_task(
+            task, "pending", actor="operator", event="task:retry_requested",
+            details={"subtasks": [item["task_id"] for item in retry_targets]},
+        )
         task["finished_at"] = None
-        record_task_event(task, "task:retry_requested", actor="operator", details={"subtasks": [item["task_id"] for item in retry_targets]})
         db.save_task(task)
 
     recompute_parents()
