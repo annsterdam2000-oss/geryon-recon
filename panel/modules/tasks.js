@@ -113,6 +113,8 @@ function renderTasks(tasks) {
                         <span class="timer"></span>
                         <span class="status"></span>
                         <button class="exp" title="Экспорт результата">↓</button>
+                        <button class="life cancel" title="Отменить задачу">■</button>
+                        <button class="life retry" title="Повторить задачу">↻</button>
                         <button class="rm" title="Удалить задачу">✕</button>
                     </div>
                 </div>
@@ -135,6 +137,13 @@ function renderTasks(tasks) {
                 }
             };
             card.querySelector(".exp").onclick = () => exportTask(t);
+            card.querySelector(".cancel").onclick = async () => {
+                if (!confirm("Отменить задачу и её активные подзадачи?")) return;
+                await taskAction("/api/v2/tasks/" + encodeURIComponent(t.task_id) + "/cancel", "Отмена");
+            };
+            card.querySelector(".retry").onclick = async () => {
+                await taskAction("/api/v2/tasks/" + encodeURIComponent(t.task_id) + "/retry", "Повторный запуск");
+            };
             tasksEl.appendChild(card);
             taskCards[t.task_id] = card;
         }
@@ -145,6 +154,8 @@ function renderTasks(tasks) {
 
         const statusEl = card.querySelector(".status");
         statusEl.innerHTML = `<span class="sdot"></span>${t.status}`;
+        card.querySelector(".cancel").hidden = !["pending", "running"].includes(t.status);
+        card.querySelector(".retry").hidden = !["failed", "cancelled"].includes(t.status);
 
         const timerEl = card.querySelector(".timer");
         if (t.status === "running" && t.started_at) {
@@ -218,6 +229,8 @@ function renderTasks(tasks) {
             newHtml = renderResult(t.task_type, t.result, t.subtasks_full);
         } else if (t.status === "failed") {
             newHtml = `<div class="err">${escapeHtml(t.error || "unknown error")}</div>`;
+        } else if (t.status === "cancelled") {
+            newHtml = `<div class="warn">Задача отменена</div>`;
         } else if (t.status === "running") {
             newHtml = `<div class="running-indicator">Выполняется…</div>`;
         } else if (t.status === "pending" && t.subtasks && t.subtasks.length) {
@@ -247,6 +260,20 @@ function renderTasks(tasks) {
     });
 }
 
+
+async function taskAction(url, label) {
+    try {
+        const response = await fetch(url, { method: "POST" });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            alert(label + ": " + (payload.detail || response.statusText));
+            return;
+        }
+        await refresh();
+    } catch (error) {
+        alert(label + ": сервер недоступен.");
+    }
+}
 
 // --- экспорт результата (JSON / CSV) ---
 function exportTask(t) {
