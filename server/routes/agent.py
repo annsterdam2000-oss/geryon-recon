@@ -108,6 +108,9 @@ def _find_task_for_bot(bot_id: str):
 
 @router.post("/result", dependencies=[Depends(verify_token)])
 async def result(req: ResultReq):
+    if req.task_id not in TASKS:
+        return {"ok": False, "error": "unknown task"}
+
     if req.task_id in TASKS:
         t = TASKS[req.task_id]
 
