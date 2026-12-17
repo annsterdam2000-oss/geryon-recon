@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from hashlib import sha256
 from datetime import timezone
 from typing import Iterable
 
@@ -62,4 +63,101 @@ def compare_result_sets(
         "added_count": len(added),
         "removed_count": len(removed),
         "unchanged_count": len(unchanged),
+    }
+
+
+
+def build_entity_graph(results: Iterable[ResultEnvelope]) -> dict:
+    """Build a conservative graph from targets and explicitly typed module data.
+
+    Arbitrary strings are never promoted to entities. Nodes represent observed
+    identifiers, not verified real-world identities. Edges are accepted only
+    from explicit data.relations entries that reference known nodes.
+    """
+    nodes: dict[str, dict] = {}
+    pending_relations: list[tuple[str, str, str, str]] = []
+
+    def add_entity(entity_type: str, value: str, result: ResultEnvelope) -> str:
+        normalized_type = entity_type.strip().casefold()
+        normalized_value = value.strip().casefold()
+        if not normalized_type or not normalized_value:
+            return ""
+        identity_key = f"{normalized_type}\\0{normalized_value}"
+        node_id = sha256(identity_key.encode("utf-8")).hexdigest()[:20]
+        node = nodes.setdefault(node_id, {
+            "id": node_id,
+            "type": normalized_type,
+            "value": value.strip(),
+            "observations": [],
+        })
+        observation = {
+            "result_id": str(result.result_id),
+            "module": result.module,
+            "observed_at": result.created_at.isoformat(),
+        }
+        if observation not in node["observations"]:
+            node["observations"].append(observation)
+        return node_id
+
+    for result in results:
+        add_entity(result.target.type, result.target.value, result)
+        raw_entities = result.data.get("entities", [])
+        if isinstance(raw_entities, list):
+            for entity in raw_entities:
+                if not isinstance(entity, dict):
+                    continue
+                entity_type = entity.get("type")
+                value = entity.get("value")
+                if isinstance(entity_type, str) and isinstance(value, str):
+                    add_entity(entity_type, value, result)
+
+        raw_relations = result.data.get("relations", [])
+        if isinstance(raw_relations, list):
+            for relation in raw_relations:
+                if not isinstance(relation, dict):
+                    continue
+                source = relation.get("source")
+                target = relation.get("target")
+                relation_type = relation.get("type")
+                if not isinstance(source, dict) or not isinstance(target, dict):
+                    continue
+                if not isinstance(relation_type, str) or not relation_type.strip():
+                    continue
+                if not all(isinstance(value, str) for value in (
+                    source.get("type"), source.get("value"),
+                    target.get("type"), target.get("value"),
+                )):
+                    continue
+                source_key = f"{source['type'].strip().casefold()}\\0{source['value'].strip().casefold()}"
+                target_key = f"{target['type'].strip().casefold()}\\0{target['value'].strip().casefold()}"
+                pending_relations.append((source_key, target_key, relation_type.strip(), str(result.result_id)))
+
+    key_to_id = {
+        f"{node['type']}\\0{node['value'].casefold()}": node_id
+        for node_id, node in nodes.items()
+    }
+    edges = []
+    seen_edges = set()
+    for source_key, target_key, relation_type, result_id in pending_relations:
+        source_id = key_to_id.get(source_key)
+        target_id = key_to_id.get(target_key)
+        if not source_id or not target_id:
+            continue
+        edge_key = (source_id, target_id, relation_type.casefold())
+        if edge_key in seen_edges:
+            continue
+        seen_edges.add(edge_key)
+        edges.append({
+            "source": source_id,
+            "target": target_id,
+            "type": relation_type,
+            "observed_in": result_id,
+        })
+
+    return {
+        "nodes": sorted(nodes.values(), key=lambda node: (node["type"], node["value"].casefold())),
+        "edges": sorted(edges, key=lambda edge: (edge["type"], edge["source"], edge["target"])),
+        "node_count": len(nodes),
+        "edge_count": len(edges),
+        "resolution_note": "Совпадение идентификаторов не доказывает совпадение реальных лиц или объектов.",
     }
