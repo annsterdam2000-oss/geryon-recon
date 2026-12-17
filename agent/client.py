@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 from modules import sysinfo
 
 AGENT_VERSION = "2.0.0-dev"
-AGENT_CAPABILITIES = ["heartbeat", "module-version-advertisement", "legacy-result-upload"]
+AGENT_CAPABILITIES = ["heartbeat", "module-version-advertisement", "task-envelope-v2", "result-envelope-v2", "lease-renewal"]
 
 # Ищем .env в папке server, которая находится на уровень выше
 dotenv_path = Path(__file__).resolve().parent.parent / "server" / ".env"
