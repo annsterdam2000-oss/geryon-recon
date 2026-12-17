@@ -195,3 +195,51 @@ def test_result_from_previous_attempt_is_rejected(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         asyncio.run(protocol_routes.submit_agent_result("agent-v2", stale_result))
     assert exc.value.status_code == 409
+
+
+def test_duplicate_result_recovers_task_state_after_prior_persist(monkeypatch):
+    store = MemoryResultStore()
+    monkeypatch.setattr(protocol_routes, "result_store", store)
+    monkeypatch.setattr(protocol_routes.db, "save_task", lambda task: None)
+    monkeypatch.setattr(protocol_routes, "recompute_parents", lambda: None)
+    monkeypatch.setattr(protocol_routes, "notify_task_done", lambda task: None)
+
+    async def no_broadcast(_message):
+        return None
+
+    monkeypatch.setattr(protocol_routes, "broadcast", no_broadcast)
+    BOTS["agent-v2"] = {
+        "protocol_version": "2",
+        "agent_name": "Meepo 3",
+        "hostname": "test-host",
+        "info": {},
+        "modules": ["domain"],
+        "module_versions": {"domain": "legacy-1.x"},
+        "last_seen": time.time(),
+        "current_task": "task-recovery",
+    }
+    TASKS["task-recovery"] = {
+        "task_id": "task-recovery",
+        "task_type": "domain",
+        "target": "example.org",
+        "status": "running",
+        "bot_id": "agent-v2",
+        "attempt": 1,
+        "lease_expires_at": 4_000_000_000,
+    }
+    result = ResultEnvelope(
+        task_id="task-recovery",
+        agent_id="agent-v2",
+        module="domain",
+        module_version="legacy-1.x",
+        status="success",
+        attempt=1,
+        target=TargetRef(type="legacy", value="example.org"),
+        data={"recovered": True},
+    )
+    store.save(result)
+
+    response = asyncio.run(protocol_routes.submit_agent_result("agent-v2", result))
+
+    assert response == {"ok": True, "duplicate": True}
+    assert TASKS["task-recovery"]["status"] == "done"
