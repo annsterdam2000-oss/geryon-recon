@@ -1,0 +1,123 @@
+"""SQLite persistence for canonical Geryon result envelopes."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+from .contracts import ResultEnvelope
+
+
+class ResultConflictError(ValueError):
+    """Raised when a result ID is reused for different content."""
+
+
+class SQLiteResultStore:
+    """Small SQLite repository with migrations and idempotent result writes.
+
+    This store is independent from the legacy bots/tasks tables. It can be
+    pointed at the same SQLite file, but it never modifies legacy tables.
+    """
+
+    MIGRATION_ID = "0001_results"
+
+    def __init__(self, database_path: str | Path) -> None:
+        self.database_path = str(database_path)
+
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        connection = sqlite3.connect(self.database_path)
+        connection.row_factory = sqlite3.Row
+        try:
+            yield connection
+        finally:
+            connection.close()
+
+    def initialize(self) -> None:
+        """Create migration metadata and apply the initial result schema."""
+        with self._connection() as connection:
+            with connection:
+                connection.execute("""
+                    CREATE TABLE IF NOT EXISTS schema_migrations (
+                        migration_id TEXT PRIMARY KEY,
+                        applied_at TEXT NOT NULL
+                    )
+                """)
+                applied = connection.execute(
+                    "SELECT 1 FROM schema_migrations WHERE migration_id = ?",
+                    (self.MIGRATION_ID,),
+                ).fetchone()
+                if applied:
+                    return
+                connection.execute("""
+                    CREATE TABLE IF NOT EXISTS results (
+                        result_id TEXT PRIMARY KEY,
+                        task_id TEXT NOT NULL,
+                        agent_id TEXT NOT NULL,
+                        module TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        target_type TEXT NOT NULL,
+                        target_value TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        payload_json TEXT NOT NULL
+                    )
+                """)
+                connection.execute("CREATE INDEX IF NOT EXISTS idx_results_task_id ON results(task_id)")
+                connection.execute("CREATE INDEX IF NOT EXISTS idx_results_module ON results(module)")
+                connection.execute("CREATE INDEX IF NOT EXISTS idx_results_created_at ON results(created_at)")
+                connection.execute(
+                    "INSERT INTO schema_migrations(migration_id, applied_at) "
+                    "VALUES (?, datetime('now'))",
+                    (self.MIGRATION_ID,),
+                )
+
+    def save(self, result: ResultEnvelope) -> bool:
+        """Persist a result once; return False for an identical duplicate.
+
+        Reusing an existing result_id with different serialized content raises
+        ResultConflictError instead of silently discarding the new payload.
+        """
+        payload = json.dumps(result.model_dump(mode="json"), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        values = (
+            str(result.result_id), result.task_id, result.agent_id, result.module,
+            result.status, result.target.type, result.target.value,
+            result.created_at.isoformat(), payload,
+        )
+        with self._connection() as connection:
+            with connection:
+                existing = connection.execute(
+                    "SELECT payload_json FROM results WHERE result_id = ?",
+                    (str(result.result_id),),
+                ).fetchone()
+                if existing:
+                    if existing["payload_json"] != payload:
+                        raise ResultConflictError(f"result_id already exists with different content: {result.result_id}")
+                    return False
+                connection.execute("""
+                    INSERT INTO results (
+                        result_id, task_id, agent_id, module, status,
+                        target_type, target_value, created_at, payload_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, values)
+        return True
+
+    def get(self, result_id: str) -> ResultEnvelope | None:
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT payload_json FROM results WHERE result_id = ?",
+                (result_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return ResultEnvelope.model_validate_json(row["payload_json"])
+
+    def list_for_task(self, task_id: str) -> list[ResultEnvelope]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT payload_json FROM results WHERE task_id = ? ORDER BY created_at, result_id",
+                (task_id,),
+            ).fetchall()
+        return [ResultEnvelope.model_validate_json(row["payload_json"]) for row in rows]
