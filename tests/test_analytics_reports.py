@@ -58,7 +58,7 @@ def test_entity_graph_uses_only_explicit_entities_and_relations():
         },
     )
     graph = build_entity_graph([item])
-    assert graph["node_count"] == 3
+    assert graph["node_count"] == 2  # target and explicit domain identifier deduplicate
     assert graph["edge_count"] == 1
     assert graph["edges"][0]["type"] == "observed_on"
     assert all("unstructured" not in node["value"] for node in graph["nodes"])
