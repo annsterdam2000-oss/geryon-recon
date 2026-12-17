@@ -2,6 +2,8 @@
   "use strict";
   let token = localStorage.getItem("geryon_api_key");
   const PAGE_SIZE = 100;
+  const RESULT_STATUS_LABELS = { success: "Успешно", partial: "Частично", failed: "Ошибка" };
+  const AGENT_STATUS_LABELS = { online: "В сети", offline: "Не в сети" };
   let resultOffset = 0;
   let resultTotal = 0;
   if (!token) token = prompt("Введите API-ключ Geryon:");
@@ -52,8 +54,8 @@
         .map(([name, version]) => `${name} (${version})`).join(", ");
       const values = [
         `${agent.agent_name} · ${agent.hostname}`,
-        agent.status,
-        `protocol ${agent.protocol_version} · ${agent.agent_version}`,
+        AGENT_STATUS_LABELS[agent.status] || agent.status,
+        `протокол ${agent.protocol_version} · версия ${agent.agent_version}`,
         moduleText || "—",
         agent.current_task || "—",
       ];
@@ -77,7 +79,7 @@
     const body = $("results-body"); body.replaceChildren();
     for (const item of data.items) {
       const row = document.createElement("tr");
-      const values = [item.created_at, item.module, item.status, `${item.target.type}: ${item.target.value}`, JSON.stringify(item.data)];
+      const values = [item.created_at, item.module, RESULT_STATUS_LABELS[item.status] || item.status, `${item.target.type}: ${item.target.value}`, JSON.stringify(item.data)];
       for (const value of values) { const cell = document.createElement("td"); cell.textContent = value; row.appendChild(cell); }
       body.appendChild(row);
     }
