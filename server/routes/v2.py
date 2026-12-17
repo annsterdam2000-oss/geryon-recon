@@ -144,6 +144,7 @@ async def next_agent_task(agent_id: str):
     task = TASKS[task_id]
     task.setdefault("attempt", 1)
     task.setdefault("max_attempts", DEFAULT_MAX_ATTEMPTS)
+    task["protocol_version"] = "2"
     task["lease_issued_at"] = now
     task["lease_expires_at"] = now + TASK_LEASE_SECONDS
     db.save_task(task)
@@ -180,6 +181,8 @@ async def submit_agent_result(agent_id: str, result: ResultEnvelope):
     if isinstance(lease_until, (int, float)) and lease_until < datetime.now(timezone.utc).timestamp():
         raise HTTPException(status_code=409, detail="Task lease has expired")
     expected_module = "http_check" if task.get("task_type") == "http_check" else task.get("task_type")
+    if result.attempt != int(task.get("attempt", 1)):
+        raise HTTPException(status_code=409, detail="Result attempt does not match active task attempt")
     if result.module != expected_module:
         raise HTTPException(status_code=422, detail="Result module does not match assigned task")
     expected_target = str(task.get("url") or task.get("target") or "")
