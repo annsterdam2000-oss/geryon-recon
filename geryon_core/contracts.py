@@ -1,0 +1,91 @@
+"""Typed, versioned data contracts for Geryon Recon 2.x.
+
+These models are additive: the 1.x API and agent payloads remain unchanged.
+"""
+
+from datetime import datetime, timezone
+from typing import Any, Literal
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class ContractModel(BaseModel):
+    """Base model with predictable serialization and no unknown fields."""
+
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+
+class TargetRef(ContractModel):
+    type: str = Field(min_length=1, max_length=64)
+    value: str = Field(min_length=1, max_length=2048)
+
+
+class ResultSource(ContractModel):
+    kind: str = Field(min_length=1, max_length=64)
+    reference: str = Field(min_length=1, max_length=2048)
+    observed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class ResultError(ContractModel):
+    code: str = Field(min_length=1, max_length=96)
+    message: str = Field(min_length=1, max_length=2000)
+    source: str | None = Field(default=None, max_length=2048)
+
+
+class ResultEnvelope(ContractModel):
+    """Canonical result wrapper shared by modules, agents and the server."""
+
+    schema_version: Literal["1"] = "1"
+    result_id: UUID = Field(default_factory=uuid4)
+    task_id: str = Field(min_length=1, max_length=128)
+    agent_id: str = Field(min_length=1, max_length=128)
+    module: str = Field(min_length=1, max_length=96)
+    module_version: str = Field(default="0.0.0", min_length=1, max_length=32)
+    status: Literal["success", "partial", "failed"]
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    target: TargetRef
+    data: dict[str, Any] = Field(default_factory=dict)
+    sources: list[ResultSource] = Field(default_factory=list)
+    errors: list[ResultError] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+    @field_validator("created_at")
+    @classmethod
+    def created_at_must_be_timezone_aware(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("created_at must include a timezone")
+        return value
+
+
+class ModuleManifest(ContractModel):
+    """Machine-readable description of a module available to the catalog."""
+
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]{1,95}$")
+    version: str = Field(default="1.0.0", min_length=1, max_length=32)
+    category: str = Field(default="general", min_length=1, max_length=64)
+    description: str = Field(default="", max_length=500)
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    output_schema: dict[str, Any] = Field(default_factory=dict)
+    timeout_seconds: int = Field(default=60, ge=1, le=3600)
+    capabilities: list[str] = Field(default_factory=list)
+    safety_profile: str = Field(default="public-data-read-only", min_length=1, max_length=64)
+    enabled: bool = True
+
+
+class AgentDescriptor(ContractModel):
+    """Agent identity and the module versions it can execute."""
+
+    agent_id: str = Field(min_length=1, max_length=128)
+    protocol_version: str = Field(default="2", min_length=1, max_length=16)
+    agent_version: str = Field(default="0.0.0", min_length=1, max_length=32)
+    modules: dict[str, str] = Field(default_factory=dict)
+    capabilities: list[str] = Field(default_factory=list)
+    last_seen: datetime | None = None
+
+    @field_validator("last_seen")
+    @classmethod
+    def last_seen_must_be_timezone_aware(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("last_seen must include a timezone")
+        return value
