@@ -177,8 +177,9 @@ function renderTasks(tasks) {
         if (t.subtasks && t.subtasks.length) {
             const done    = t.progress_done || 0;
             const failed  = t.progress_failed || 0;
+            const cancelled = t.progress_cancelled || 0;
             const total   = t.subtasks.length;
-            const doneAll = done + failed;
+            const doneAll = done + failed + cancelled;
             const pct     = total ? Math.round(doneAll * 100 / total) : 0;
             const running = t.status === "running";
 
@@ -210,7 +211,7 @@ function renderTasks(tasks) {
             }
 
             // текст под полосой
-            refs.pinfo.textContent = `${doneAll}/${total} · ok ${done} · fail ${failed}`;
+            refs.pinfo.textContent = `${doneAll}/${total} · ok ${done} · fail ${failed} · cancelled ${cancelled}`;
 
             progEl.style.display = "";
         } else {
