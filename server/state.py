@@ -66,14 +66,18 @@ def tasks_snapshot() -> List[dict]:
             # Считаем прогресс для панели (чтобы полоска двигалась)
             done_count = 0
             failed_count = 0
+            cancelled_count = 0
             for sub in item["subtasks_full"]:
                 if sub.get("status") == "done":
                     done_count += 1
                 elif sub.get("status") == "failed":
                     failed_count += 1
+                elif sub.get("status") == "cancelled":
+                    cancelled_count += 1
             
             item["progress_done"] = done_count
             item["progress_failed"] = failed_count
+            item["progress_cancelled"] = cancelled_count
             
         out.append(item)
     return out
