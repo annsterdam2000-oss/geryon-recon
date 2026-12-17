@@ -98,8 +98,28 @@ async def heartbeat(bot_id: str, req: Optional[HeartbeatReq] = None):
         current_id = bot.get("current_task")
         current = TASKS.get(current_id) if current_id else None
         if current and current.get("status") == "running" and current.get("bot_id") == bot_id:
-            current["lease_expires_at"] = time.time() + 120
-            db.save_task(current)
+            now = time.time()
+            lease_until = current.get("lease_expires_at")
+            if not isinstance(lease_until, (int, float)) or lease_until <= now:
+                attempt = int(current.get("attempt", 1))
+                maximum = int(current.get("max_attempts", 3))
+                if attempt >= maximum:
+                    transition_task(current, "failed", actor="scheduler", event="task:lease_expired", details={"attempt": attempt})
+                    current["error"] = "agent lease expired; maximum attempts reached"
+                    current["finished_at"] = now
+                else:
+                    transition_task(current, "pending", actor="scheduler", event="task:lease_expired", details={"attempt": attempt})
+                    current["attempt"] = attempt + 1
+                    current["bot_id"] = None
+                    current["started_at"] = None
+                current["lease_expires_at"] = None
+                current["lease_issued_at"] = None
+                bot["current_task"] = None
+                db.save_task(current)
+                recompute_parents()
+            else:
+                current["lease_expires_at"] = now + 120
+                db.save_task(current)
     elif bot["current_task"] is None:
         task = _find_task_for_bot(bot_id)
 
