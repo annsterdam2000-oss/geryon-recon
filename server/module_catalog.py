@@ -19,6 +19,7 @@ def build_module_catalog() -> ModuleCatalog:
                 "required": ["target"],
                 "properties": {
                     "target": {"type": "string", "minLength": 1, "maxLength": 2048},
+                    "parameters": {"type": "object"},
                 },
             },
             output_schema={"type": "object"},
