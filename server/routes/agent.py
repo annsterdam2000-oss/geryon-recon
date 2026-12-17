@@ -12,12 +12,9 @@ from logic import recompute_parents
 from notify import notify_task_done
 from deps import verify_token
 import db
-from config import DB_PATH
 from uuid import NAMESPACE_URL, uuid5
 from geryon_core.legacy import legacy_result_to_envelope
-from geryon_core.persistence import SQLiteResultStore
-
-result_store = SQLiteResultStore(DB_PATH)
+from result_store import result_store
 
 
 router = APIRouter()
