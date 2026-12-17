@@ -130,6 +130,8 @@ async def result(req: ResultReq):
         if t.get("bot_id") != req.bot_id:
             return {"ok": False, "error": "task assigned to another bot"}
 
+        stable_result_id = uuid5(NAMESPACE_URL, f"geryon-result:{req.task_id}")
+        existing_result = result_store.get(str(stable_result_id))
         canonical = legacy_result_to_envelope(
             task_id=req.task_id,
             bot_id=req.bot_id,
@@ -139,7 +141,8 @@ async def result(req: ResultReq):
             result=req.result,
             error=req.error,
             module_version="legacy-1.x",
-            result_id=uuid5(NAMESPACE_URL, f"geryon-result:{req.task_id}"),
+            result_id=stable_result_id,
+            created_at=existing_result.created_at if existing_result else None,
         )
         try:
             result_store.save(canonical)
