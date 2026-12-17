@@ -1,8 +1,10 @@
 """Versioned API for canonical results, analytics, modules and reports."""
 
+from datetime import datetime, timedelta, timezone
+from uuid import NAMESPACE_URL, uuid5
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
-from datetime import datetime, timezone
 
 from result_store import result_store
 
@@ -10,7 +12,11 @@ from deps import verify_token
 from module_catalog import MODULE_CATALOG
 from geryon_core.analytics import build_entity_graph, compare_result_sets, summarize_results
 from geryon_core.reporting import render_csv, render_html, render_json, render_pdf
-from state import BOTS, TASKS, bot_status
+from state import BOTS, TASKS, bot_status, broadcast, tasks_snapshot
+import db
+from logic import recompute_parents
+from notify import notify_task_done
+from geryon_core.contracts import ResultEnvelope, TaskEnvelope
 
 router = APIRouter(prefix="/api/v2", tags=["api-v2"], dependencies=[Depends(verify_token)])
 
@@ -35,6 +41,168 @@ def _task_page(task_id: str, *, module=None, status=None, target=None, limit=100
         _task_ids(task_id), module=module, status=status, target=target,
         limit=limit, offset=offset,
     )
+
+
+TASK_LEASE_SECONDS = 120
+DEFAULT_MAX_ATTEMPTS = 3
+
+
+def _clear_agent_task(agent_id: str, task_id: str) -> None:
+    bot = BOTS.get(agent_id)
+    if bot and bot.get("current_task") == task_id:
+        bot["current_task"] = None
+
+
+def _expire_agent_lease(task_id: str, task: dict, now: float) -> None:
+    lease_until = task.get("lease_expires_at")
+    if task.get("status") != "running" or not isinstance(lease_until, (int, float)) or lease_until > now:
+        return
+    agent_id = task.get("bot_id")
+    attempts = int(task.get("attempt", 1))
+    max_attempts = int(task.get("max_attempts", DEFAULT_MAX_ATTEMPTS))
+    if attempts >= max_attempts:
+        task["status"] = "failed"
+        task["error"] = "agent lease expired; maximum attempts reached"
+        task["finished_at"] = now
+    else:
+        task["status"] = "pending"
+        task["bot_id"] = None
+        task["started_at"] = None
+        task["attempt"] = attempts + 1
+    task["lease_expires_at"] = None
+    task["lease_issued_at"] = None
+    db.save_task(task)
+    if agent_id:
+        _clear_agent_task(agent_id, task_id)
+
+
+def _task_envelope(task_id: str, agent_id: str, task: dict) -> TaskEnvelope:
+    module = "http_check" if task.get("task_type") == "http_check" else task["task_type"]
+    manifest = MODULE_CATALOG.get(module)
+    if module == "http_check":
+        target_value = str(task.get("url") or task.get("target") or "")
+        parameters = {
+            "site": task.get("site"),
+            "url": task.get("url"),
+            "found_codes": task.get("found_codes", []),
+            "not_found_codes": task.get("not_found_codes", []),
+        }
+    else:
+        target_value = str(task.get("target") or task.get("url") or "")
+        parameters = {}
+    if not target_value:
+        raise HTTPException(status_code=409, detail="Assigned task has no target")
+    issued = float(task.get("lease_issued_at") or task.get("started_at") or datetime.now(timezone.utc).timestamp())
+    expires = float(task.get("lease_expires_at") or (issued + TASK_LEASE_SECONDS))
+    return TaskEnvelope(
+        task_id=task_id,
+        agent_id=agent_id,
+        module=module,
+        module_version=manifest.version,
+        target={"type": "legacy", "value": target_value},
+        parameters=parameters,
+        issued_at=datetime.fromtimestamp(issued, timezone.utc),
+        lease_expires_at=datetime.fromtimestamp(expires, timezone.utc),
+        attempt=int(task.get("attempt", 1)),
+        max_attempts=int(task.get("max_attempts", DEFAULT_MAX_ATTEMPTS)),
+    )
+
+
+@router.post("/agents/{agent_id}/tasks/next")
+async def next_agent_task(agent_id: str):
+    """Lease one compatible task to a protocol-v2 agent."""
+    bot = BOTS.get(agent_id)
+    if bot is None:
+        raise HTTPException(status_code=404, detail="Unknown agent")
+    if bot.get("protocol_version") != "2":
+        raise HTTPException(status_code=409, detail="Agent must register with protocol_version=2")
+
+    now = datetime.now(timezone.utc).timestamp()
+    for task_id, task in TASKS.items():
+        _expire_agent_lease(task_id, task, now)
+
+    current_id = bot.get("current_task")
+    if current_id:
+        current = TASKS.get(current_id)
+        if current and current.get("status") == "running" and current.get("bot_id") == agent_id:
+            current["lease_expires_at"] = now + TASK_LEASE_SECONDS
+            db.save_task(current)
+            envelope = _task_envelope(current_id, agent_id, current)
+            return {"task": envelope.model_dump(mode="json")}
+        bot["current_task"] = None
+
+    from routes.agent import _find_task_for_bot
+
+    assigned = _find_task_for_bot(agent_id)
+    if not assigned:
+        return {"task": None}
+    task_id = assigned["task_id"]
+    task = TASKS[task_id]
+    task.setdefault("attempt", 1)
+    task.setdefault("max_attempts", DEFAULT_MAX_ATTEMPTS)
+    task["lease_issued_at"] = now
+    task["lease_expires_at"] = now + TASK_LEASE_SECONDS
+    db.save_task(task)
+    envelope = _task_envelope(task_id, agent_id, task)
+    await broadcast({"type": "tasks", "tasks": tasks_snapshot()})
+    return {"task": envelope.model_dump(mode="json")}
+
+
+@router.post("/agents/{agent_id}/results")
+async def submit_agent_result(agent_id: str, result: ResultEnvelope):
+    """Accept an idempotent canonical result from the agent holding the lease."""
+    bot = BOTS.get(agent_id)
+    if bot is None:
+        raise HTTPException(status_code=404, detail="Unknown agent")
+    if bot.get("protocol_version") != "2":
+        raise HTTPException(status_code=409, detail="Agent is not registered for protocol v2")
+    if result.agent_id != agent_id:
+        raise HTTPException(status_code=403, detail="Result agent_id does not match authenticated agent")
+
+    existing = result_store.get(str(result.result_id))
+    if existing is not None:
+        if existing.model_dump(mode="json") == result.model_dump(mode="json"):
+            return {"ok": True, "duplicate": True}
+        raise HTTPException(status_code=409, detail="result_id already exists with a different payload")
+
+    task = TASKS.get(result.task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Unknown task")
+    if task.get("status") in ("done", "failed"):
+        raise HTTPException(status_code=409, detail="Task already completed")
+    if task.get("status") != "running" or task.get("bot_id") != agent_id:
+        raise HTTPException(status_code=409, detail="Agent does not hold the task lease")
+    lease_until = task.get("lease_expires_at")
+    if isinstance(lease_until, (int, float)) and lease_until < datetime.now(timezone.utc).timestamp():
+        raise HTTPException(status_code=409, detail="Task lease has expired")
+    expected_module = "http_check" if task.get("task_type") == "http_check" else task.get("task_type")
+    if result.module != expected_module:
+        raise HTTPException(status_code=422, detail="Result module does not match assigned task")
+    expected_target = str(task.get("url") or task.get("target") or "")
+    if result.target.value != expected_target:
+        raise HTTPException(status_code=422, detail="Result target does not match assigned task")
+    manifest = MODULE_CATALOG.get(expected_module)
+    if result.module_version != manifest.version:
+        raise HTTPException(status_code=422, detail="Result module_version does not match module catalog")
+
+    try:
+        result_store.save(result)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="Failed to persist canonical result") from exc
+
+    task["status"] = "failed" if result.status == "failed" else "done"
+    task["result"] = result.data
+    task["error"] = "; ".join(item.message for item in result.errors)
+    task["finished_at"] = datetime.now(timezone.utc).timestamp()
+    task["lease_expires_at"] = None
+    task["lease_issued_at"] = None
+    db.save_task(task)
+    recompute_parents()
+    notify_task_done(task)
+    bot["current_task"] = None
+    await broadcast({"type": "bots", "bots": __import__("state").bots_snapshot()})
+    await broadcast({"type": "tasks", "tasks": tasks_snapshot()})
+    return {"ok": True, "duplicate": False}
 
 
 @router.get("/agents")
