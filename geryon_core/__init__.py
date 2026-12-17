@@ -15,6 +15,7 @@ from .contracts import (
 from .registry import ModuleCatalog, ModuleRegistrationError
 from .legacy import legacy_result_to_envelope
 from .persistence import ResultConflictError, SQLiteResultStore
+from .task_lifecycle import TaskTransitionError, prepare_task_retry, record_task_event, transition_task
 
 __all__ = [
     "AgentDescriptor",
@@ -29,6 +30,10 @@ __all__ = [
     "TaskEnvelope",
     "ResultConflictError",
     "SQLiteResultStore",
+    "TaskTransitionError",
+    "prepare_task_retry",
+    "record_task_event",
+    "transition_task",
     "legacy_result_to_envelope",
     "build_entity_graph",
     "compare_result_sets",
