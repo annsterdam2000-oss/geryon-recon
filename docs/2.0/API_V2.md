@@ -12,7 +12,7 @@
 | GET | `/api/v2/analytics/compare?left_task_id=…&right_task_id=…` | Сравнение результатов двух запусков |
 | GET | `/api/v2/reports/{task_id}?format=html` | HTML-отчёт |
 
-Для `/api/v2/reports/{task_id}` поддерживаются `html`, `json`, `csv`, `pdf`.
+Для `/api/v2/reports/{task_id}` поддерживаются `html`, `json`, `csv`, `pdf`. Если передан ID составной задачи, API включает результаты её подзадач.
 
 ## Фильтры результатов
 
