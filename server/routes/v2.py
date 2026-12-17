@@ -17,7 +17,7 @@ result_store = SQLiteResultStore(DB_PATH)
 
 
 def _catalog() -> ModuleCatalog:
-    names = sorted(set(SIMPLE_MODULES) | set(COMPOSITE_MODULES))
+    names = sorted(set(SIMPLE_MODULES) | set(COMPOSITE_MODULES) | {"http_check"})
     return ModuleCatalog(
         ModuleManifest(
             name=name,
@@ -63,9 +63,12 @@ async def analytics_overview(
     module: str | None = None,
     status: str | None = Query(default=None, pattern="^(success|partial|failed)$"),
 ):
-    items = result_store.list_results(
-        task_id=task_id, module=module, status=status, limit=500, offset=0,
-    )
+    total = result_store.count_results(task_id=task_id, module=module, status=status)
+    items = []
+    for offset in range(0, total, 500):
+        items.extend(result_store.list_results(
+            task_id=task_id, module=module, status=status, limit=500, offset=offset,
+        ))
     return summarize_results(items)
 
 
@@ -95,6 +98,6 @@ async def task_report(
         return Response(
             render_pdf(items),
             media_type="application/pdf",
-            headers={"Content-Disposition": f"attachment; filename=geryon-{task_id}.pdf"},
+            headers={"Content-Disposition": "attachment; filename=geryon-report.pdf"},
         )
     return Response(render_html(items), media_type="text/html; charset=utf-8")
