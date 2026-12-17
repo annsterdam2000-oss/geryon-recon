@@ -81,3 +81,40 @@ def test_pending_task_cannot_be_retried(monkeypatch):
         assert getattr(exc, "status_code", None) == 409
     else:
         raise AssertionError("pending task must not be retried")
+
+
+def test_composite_retry_requeues_only_failed_children(monkeypatch):
+    patch_side_effects(monkeypatch)
+    TASKS["parent"] = {
+        "task_id": "parent",
+        "task_type": "username",
+        "target": "sample",
+        "status": "done",
+        "subtasks": ["child-failed", "child-done"],
+    }
+    TASKS["child-failed"] = {
+        "task_id": "child-failed",
+        "task_type": "http_check",
+        "target": "sample",
+        "status": "failed",
+        "attempt": 2,
+        "max_attempts": 3,
+        "parent_id": "parent",
+    }
+    TASKS["child-done"] = {
+        "task_id": "child-done",
+        "task_type": "http_check",
+        "target": "sample",
+        "status": "done",
+        "attempt": 1,
+        "parent_id": "parent",
+    }
+
+    result = asyncio.run(v2.retry_task("parent"))
+
+    assert result["requeued"] == ["child-failed"]
+    assert TASKS["child-failed"]["status"] == "pending"
+    assert TASKS["child-failed"]["attempt"] == 3
+    assert TASKS["child-done"]["status"] == "done"
+    assert TASKS["parent"]["status"] == "pending"
+    assert TASKS["parent"]["events"][-1]["event"] == "task:retry_requested"
