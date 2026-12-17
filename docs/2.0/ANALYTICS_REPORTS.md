@@ -1,4 +1,4 @@
-# Geryon Recon 2.0.0 — Analytics & Reports
+# Geryon Recon 2.0.0 — Аналитика и отчёты
 
 ## Аналитика
 
