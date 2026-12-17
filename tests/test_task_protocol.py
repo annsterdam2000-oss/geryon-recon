@@ -3,6 +3,7 @@
 import asyncio
 import os
 import sys
+import time
 from pathlib import Path
 
 os.environ.setdefault("GERYON_API_TOKEN", "protocol-test-token")
@@ -84,8 +85,12 @@ def test_v2_result_is_stored_and_duplicate_retry_is_idempotent(monkeypatch):
 
     BOTS["agent-v2"] = {
         "protocol_version": "2",
+        "agent_name": "Meepo 2",
+        "hostname": "test-host",
+        "info": {},
         "modules": ["domain"],
         "module_versions": {"domain": "legacy-1.x"},
+        "last_seen": time.time(),
         "current_task": "task-2",
     }
     TASKS["task-2"] = {
