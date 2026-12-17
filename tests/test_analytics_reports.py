@@ -109,3 +109,34 @@ def test_csv_export_neutralizes_formula_after_leading_whitespace():
     item = result("   =1+1")
     rows = list(csv.reader(render_csv([item]).splitlines()))
     assert rows[1][6].startswith("'")
+
+
+
+def test_graph_keeps_case_sensitive_usernames_distinct():
+    first = result("target-a", data={"entities": [{"type": "username", "value": "Rapture"}]})
+    second = result("target-b", data={"entities": [{"type": "username", "value": "rapture"}]})
+    graph = build_entity_graph([first, second])
+    usernames = [node for node in graph["nodes"] if node["type"] == "username"]
+    assert len(usernames) == 2
+
+
+def test_graph_normalizes_domain_case_but_preserves_email_local_part():
+    item = result("EXAMPLE.ORG.", data={"entities": [
+        {"type": "domain", "value": "example.org"},
+        {"type": "email", "value": "User@example.org"},
+        {"type": "email", "value": "user@example.org"},
+    ]})
+    graph = build_entity_graph([item])
+    domains = [node for node in graph["nodes"] if node["type"] == "domain"]
+    emails = [node for node in graph["nodes"] if node["type"] == "email"]
+    assert len(domains) == 1
+    assert len(emails) == 2
+
+
+def test_comparison_does_not_merge_case_sensitive_usernames():
+    left = [result("Rapture", module="username")]
+    right = [result("rapture", module="username")]
+    comparison = compare_result_sets(left, right)
+    assert comparison["added_count"] == 1
+    assert comparison["removed_count"] == 1
+    assert comparison["unchanged_count"] == 0
