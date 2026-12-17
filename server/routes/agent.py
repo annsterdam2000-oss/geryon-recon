@@ -198,7 +198,7 @@ async def result(req: ResultReq):
         except Exception as exc:
             raise HTTPException(status_code=500, detail="Failed to persist canonical result") from exc
 
-        t["status"] = req.status
+        transition_task(t, req.status, actor=req.bot_id, event="task:legacy_result_received")
         t["result"] = req.result
         t["error"] = req.error
         t["finished_at"] = time.time()
