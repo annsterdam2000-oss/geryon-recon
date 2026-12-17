@@ -34,6 +34,17 @@ async def register(req: RegisterReq):
         info["hardware"] = req.hardware
 
     advertised_modules = list(dict.fromkeys(req.modules or ["email"]))
+    unknown_modules = []
+    for module_name in advertised_modules:
+        try:
+            MODULE_CATALOG.get(module_name)
+        except KeyError:
+            unknown_modules.append(module_name)
+    if unknown_modules:
+        raise HTTPException(status_code=422, detail={"unknown_modules": unknown_modules})
+    unadvertised_versions = sorted(set(req.module_versions) - set(advertised_modules))
+    if unadvertised_versions:
+        raise HTTPException(status_code=422, detail={"versions_for_unadvertised_modules": unadvertised_versions})
     descriptor = AgentDescriptor(
         agent_id=bot_id,
         protocol_version=req.protocol_version,
