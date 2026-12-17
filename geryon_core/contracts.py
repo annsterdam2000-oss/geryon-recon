@@ -107,3 +107,34 @@ class AgentDescriptor(ContractModel):
         if value is not None and (value.tzinfo is None or value.utcoffset() is None):
             raise ValueError("last_seen must include a timezone")
         return value
+
+
+class TaskEnvelope(ContractModel):
+    """Leased task assignment sent from the server to a protocol-v2 agent."""
+
+    protocol_version: Literal["2"] = "2"
+    task_id: str = Field(min_length=1, max_length=128)
+    agent_id: str = Field(min_length=1, max_length=128)
+    module: str = Field(min_length=1, max_length=96)
+    module_version: str = Field(min_length=1, max_length=32)
+    target: TargetRef
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    issued_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    lease_expires_at: datetime
+    attempt: int = Field(default=1, ge=1, le=100)
+    max_attempts: int = Field(default=3, ge=1, le=100)
+
+    @field_validator("issued_at", "lease_expires_at")
+    @classmethod
+    def task_timestamps_must_be_timezone_aware(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("task timestamps must include a timezone")
+        return value
+
+    @field_validator("max_attempts")
+    @classmethod
+    def attempts_must_be_consistent(cls, value: int, info) -> int:
+        attempt = info.data.get("attempt", 1)
+        if value < attempt:
+            raise ValueError("max_attempts cannot be less than attempt")
+        return value
