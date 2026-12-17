@@ -76,7 +76,7 @@ async def register(req: RegisterReq):
 
     print(f"[+] {agent_name} registered (id: {bot_id}) modules={req.modules}")
     await broadcast({"type": "bots", "bots": bots_snapshot()})
-    return {"bot_id": bot_id, "agent_name": agent_name, "meepo_num": meepo_num, "protocol_version": "2"}
+    return {"bot_id": bot_id, "agent_name": agent_name, "meepo_num": meepo_num, "server_protocol_version": "2", "agent_protocol_version": descriptor.protocol_version}
 
 
 @router.post("/heartbeat/{bot_id}", dependencies=[Depends(verify_token)])
