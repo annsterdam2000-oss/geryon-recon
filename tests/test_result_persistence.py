@@ -67,3 +67,62 @@ def test_store_rejects_unbounded_or_negative_pagination(tmp_path):
         store.list_results(limit=501)
     with pytest.raises(ValueError):
         store.list_results(offset=-1)
+
+
+
+def test_composite_task_queries_filter_count_and_paginate(tmp_path):
+    store = SQLiteResultStore(tmp_path / "composite.sqlite3")
+    store.initialize()
+    store.save(make_result(target="parent.example"))
+    child_a = make_result(target="child-a.example")
+    child_a.task_id = "child-a"
+    child_b = make_result(target="child-b.example", module="ssh_check")
+    child_b.task_id = "child-b"
+    store.save(child_a)
+    store.save(child_b)
+
+    assert store.count_for_tasks(["task-1", "child-a", "child-b"]) == 3
+    assert store.count_for_tasks(["task-1", "child-a", "child-b"], module="domain") == 2
+    page = store.list_for_tasks(["task-1", "child-a", "child-b"], limit=2, offset=1)
+    assert len(page) == 2
+    assert {item.target.value for item in page}.issubset({
+        "parent.example", "child-a.example", "child-b.example",
+    })
+
+
+def test_initialize_applies_indexes_to_existing_v1_result_database(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "legacy-results.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.execute("""
+        CREATE TABLE schema_migrations (
+            migration_id TEXT PRIMARY KEY,
+            applied_at TEXT NOT NULL
+        )
+    """)
+    connection.execute("""
+        CREATE TABLE results (
+            result_id TEXT PRIMARY KEY, task_id TEXT NOT NULL,
+            agent_id TEXT NOT NULL, module TEXT NOT NULL, status TEXT NOT NULL,
+            target_type TEXT NOT NULL, target_value TEXT NOT NULL,
+            created_at TEXT NOT NULL, payload_json TEXT NOT NULL
+        )
+    """)
+    connection.execute(
+        "INSERT INTO schema_migrations VALUES (?, datetime('now'))",
+        ("0001_results",),
+    )
+    connection.commit()
+    connection.close()
+
+    store = SQLiteResultStore(path)
+    store.initialize()
+    store.initialize()
+    with sqlite3.connect(path) as check:
+        indexes = {row[1] for row in check.execute("PRAGMA index_list(results)")}
+        migrations = {row[0] for row in check.execute("SELECT migration_id FROM schema_migrations")}
+    assert "idx_results_task_created" in indexes
+    assert "idx_results_status" in indexes
+    assert "idx_results_target" in indexes
+    assert "0002_result_indexes" in migrations
