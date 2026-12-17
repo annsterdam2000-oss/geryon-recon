@@ -136,24 +136,23 @@ def build_entity_graph(results: Iterable[ResultEnvelope]) -> dict:
         f"{node['type']}\\0{node['value'].casefold()}": node_id
         for node_id, node in nodes.items()
     }
-    edges = []
-    seen_edges = set()
+    edge_map: dict[tuple[str, str, str], dict] = {}
     for source_key, target_key, relation_type, result_id in pending_relations:
         source_id = key_to_id.get(source_key)
         target_id = key_to_id.get(target_key)
         if not source_id or not target_id:
             continue
         edge_key = (source_id, target_id, relation_type.casefold())
-        if edge_key in seen_edges:
-            continue
-        seen_edges.add(edge_key)
-        edges.append({
+        edge = edge_map.setdefault(edge_key, {
             "source": source_id,
             "target": target_id,
             "type": relation_type,
-            "observed_in": result_id,
+            "observed_in": [],
         })
+        if result_id not in edge["observed_in"]:
+            edge["observed_in"].append(result_id)
 
+    edges = list(edge_map.values())
     return {
         "nodes": sorted(nodes.values(), key=lambda node: (node["type"], node["value"].casefold())),
         "edges": sorted(edges, key=lambda edge: (edge["type"], edge["source"], edge["target"])),
