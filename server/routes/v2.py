@@ -15,16 +15,24 @@ from result_store import result_store
 
 def _task_ids(task_id: str) -> list[str]:
     task = TASKS.get(task_id)
-    if task and isinstance(task.get("subtasks"), list):
-        return [task_id, *[item for item in task["subtasks"] if isinstance(item, str)]]
-    return [task_id]
+    subtasks = task.get("subtasks", []) if isinstance(task, dict) else []
+    return list(dict.fromkeys([
+        task_id,
+        *[item for item in subtasks if isinstance(item, str) and item],
+    ]))
 
 
-def _task_results(task_id: str):
-    items = []
-    for child_id in _task_ids(task_id):
-        items.extend(result_store.list_for_task(child_id))
-    return items
+def _task_count(task_id: str, *, module=None, status=None, target=None) -> int:
+    return result_store.count_for_tasks(
+        _task_ids(task_id), module=module, status=status, target=target,
+    )
+
+
+def _task_page(task_id: str, *, module=None, status=None, target=None, limit=100, offset=0):
+    return result_store.list_for_tasks(
+        _task_ids(task_id), module=module, status=status, target=target,
+        limit=limit, offset=offset,
+    )
 
 
 @router.get("/modules")
@@ -41,23 +49,17 @@ async def list_results(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ):
-    if task_id and len(_task_ids(task_id)) > 1:
-        all_items = _task_results(task_id)
-        if module is not None:
-            all_items = [item for item in all_items if item.module == module]
-        if status is not None:
-            all_items = [item for item in all_items if item.status == status]
-        if target is not None:
-            all_items = [item for item in all_items if item.target.value == target]
-        all_items.sort(key=lambda item: (item.created_at, str(item.result_id)), reverse=True)
-        total = len(all_items)
-        items = all_items[offset:offset + limit]
-    else:
-        items = result_store.list_results(
-            task_id=task_id, module=module, status=status, target=target,
+    if task_id:
+        items = _task_page(
+            task_id, module=module, status=status, target=target,
             limit=limit, offset=offset,
         )
-        total = result_store.count_results(task_id=task_id, module=module, status=status, target=target)
+        total = _task_count(task_id, module=module, status=status, target=target)
+    else:
+        items = result_store.list_results(
+            module=module, status=status, target=target, limit=limit, offset=offset,
+        )
+        total = result_store.count_results(module=module, status=status, target=target)
     return {
         "items": [item.model_dump(mode="json") for item in items],
         "limit": limit,
@@ -73,20 +75,24 @@ async def analytics_overview(
     module: str | None = None,
     status: str | None = Query(default=None, pattern="^(success|partial|failed)$"),
 ):
-    if task_id and len(_task_ids(task_id)) > 1:
-        items = _task_results(task_id)
-        if module is not None:
-            items = [item for item in items if item.module == module]
-        if status is not None:
-            items = [item for item in items if item.status == status]
-    else:
-        total = result_store.count_results(task_id=task_id, module=module, status=status)
-        items = []
-        for offset in range(0, total, 500):
-            items.extend(result_store.list_results(
-                task_id=task_id, module=module, status=status, limit=500, offset=offset,
-            ))
+    total = (
+        _task_count(task_id, module=module, status=status)
+        if task_id else result_store.count_results(module=module, status=status)
+    )
+    cap = 10000
+    fetch = min(total, cap)
+    items = []
+    for page_offset in range(0, fetch, 500):
+        page = (
+            _task_page(task_id, module=module, status=status, limit=500, offset=page_offset)
+            if task_id else result_store.list_results(
+                module=module, status=status, limit=500, offset=page_offset,
+            )
+        )
+        items.extend(page)
     summary = summarize_results(items)
+    summary["truncated"] = total > cap
+    summary["total_available"] = total
     summary["entity_graph"] = build_entity_graph(items)
     return summary
 
@@ -96,8 +102,8 @@ async def analytics_compare(
     left_task_id: str = Query(min_length=1, max_length=128),
     right_task_id: str = Query(min_length=1, max_length=128),
 ):
-    left = _task_results(left_task_id)
-    right = _task_results(right_task_id)
+    left = [item for offset in range(0, min(_task_count(left_task_id), 10000), 500) for item in _task_page(left_task_id, limit=500, offset=offset)]
+    right = [item for offset in range(0, min(_task_count(right_task_id), 10000), 500) for item in _task_page(right_task_id, limit=500, offset=offset)]
     return compare_result_sets(left, right)
 
 
@@ -106,7 +112,10 @@ async def task_report(
     task_id: str,
     format: str = Query(default="html", pattern="^(json|html|csv|pdf)$"),
 ):
-    items = _task_results(task_id)
+    total = _task_count(task_id)
+    if total > 10000:
+        raise HTTPException(status_code=413, detail="Report exceeds 10000 results; narrow the task scope before exporting")
+    items = _task_page(task_id, limit=500, offset=0) if total <= 500 else [item for offset in range(0, total, 500) for item in _task_page(task_id, limit=500, offset=offset)]
     if not items:
         raise HTTPException(status_code=404, detail="No canonical results for this task")
     if format == "json":
