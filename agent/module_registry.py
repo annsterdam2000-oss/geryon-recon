@@ -9,7 +9,8 @@ def build_agent_registry() -> ModuleRegistry:
     for name, function in MODULE_FUNCS.items():
         def handler(context: ModuleContext, _function=function, _name=name):
             if _name == "http_check":
-                task = {"url": context.target.value, **context.parameters}
+                # Явная цель из конверта важнее одноимённого параметра адаптера.
+                task = {**context.parameters, "url": context.target.value}
                 return _function(task)
             return _function(context.target.value)
 
