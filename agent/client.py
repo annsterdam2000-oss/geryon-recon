@@ -102,7 +102,7 @@ class ServerClient:
                 "code": "module_execution_error",
                 "message": str(error)[:2000],
             })
-        canonical_status = "failed" if status == "failed" else "success"
+        canonical_status = status if status in {"success", "partial", "failed"} else ("failed" if status == "failed" else "success")
         payload = {
             "schema_version": "1",
             "result_id": str(uuid.uuid5(
