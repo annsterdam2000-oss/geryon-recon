@@ -23,13 +23,15 @@ class SQLiteResultStore:
     """
 
     MIGRATION_ID = "0001_results"
+    INDEX_MIGRATION_ID = "0002_result_indexes"
 
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.database_path)
+        connection = sqlite3.connect(self.database_path, timeout=30)
+        connection.execute("PRAGMA busy_timeout = 30000")
         connection.row_factory = sqlite3.Row
         try:
             yield connection
@@ -37,7 +39,7 @@ class SQLiteResultStore:
             connection.close()
 
     def initialize(self) -> None:
-        """Create migration metadata and apply the initial result schema."""
+        """Create the canonical schema and apply each additive migration once."""
         with self._connection() as connection:
             with connection:
                 connection.execute("""
@@ -46,12 +48,6 @@ class SQLiteResultStore:
                         applied_at TEXT NOT NULL
                     )
                 """)
-                applied = connection.execute(
-                    "SELECT 1 FROM schema_migrations WHERE migration_id = ?",
-                    (self.MIGRATION_ID,),
-                ).fetchone()
-                if applied:
-                    return
                 connection.execute("""
                     CREATE TABLE IF NOT EXISTS results (
                         result_id TEXT PRIMARY KEY,
@@ -65,14 +61,33 @@ class SQLiteResultStore:
                         payload_json TEXT NOT NULL
                     )
                 """)
-                connection.execute("CREATE INDEX IF NOT EXISTS idx_results_task_id ON results(task_id)")
-                connection.execute("CREATE INDEX IF NOT EXISTS idx_results_module ON results(module)")
-                connection.execute("CREATE INDEX IF NOT EXISTS idx_results_created_at ON results(created_at)")
                 connection.execute(
-                    "INSERT INTO schema_migrations(migration_id, applied_at) "
+                    "INSERT OR IGNORE INTO schema_migrations(migration_id, applied_at) "
                     "VALUES (?, datetime('now'))",
                     (self.MIGRATION_ID,),
                 )
+                applied = connection.execute(
+                    "SELECT 1 FROM schema_migrations WHERE migration_id = ?",
+                    (self.INDEX_MIGRATION_ID,),
+                ).fetchone()
+                if not applied:
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_results_task_created "
+                        "ON results(task_id, created_at DESC, result_id)"
+                    )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_results_status "
+                        "ON results(status)"
+                    )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_results_target "
+                        "ON results(target_value)"
+                    )
+                    connection.execute(
+                        "INSERT INTO schema_migrations(migration_id, applied_at) "
+                        "VALUES (?, datetime('now'))",
+                        (self.INDEX_MIGRATION_ID,),
+                    )
 
     def save(self, result: ResultEnvelope) -> bool:
         """Persist a result once; return False for an identical duplicate.
