@@ -1,0 +1,45 @@
+/* ============================================================
+   Geryon Recon — UI theme
+   Dark tech + gold. Named after Geryon, coded like Meepo.
+
+   Палитра инспирирована Dota 2:
+     --invoker-gold   — Invoker, arcane gold
+     --arc-warden     — Arc Warden's split blue
+     --radiant        — Radiant green
+     --dire           — Dire red
+     --mars-arena     — Mars' arena sand
+
+   Глубина — не через тень, а через свет: на тёмной теме
+   тень почти не читается, работают inset-свет и ореол.
+   ============================================================ */
+
+
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background:
+        radial-gradient(1200px 600px at 10% -10%, #c8aa6e10 0%, transparent 60%),
+        radial-gradient(900px 500px at 90% 110%, #4a9e5c08 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+}
+
+a { color: var(--gold); text-decoration: none; }
+a:hover { color: var(--gold-bright); text-decoration: underline; }
+
+code, pre { font-family: var(--font-mono); }
