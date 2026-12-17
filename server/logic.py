@@ -162,10 +162,31 @@ def cleanup():
         print(f"[!] Bot {bot_id} timed out. Removing.")
         cur = BOTS[bot_id].get("current_task")
         if cur and cur in TASKS and TASKS[cur]["status"] == "running":
-            TASKS[cur]["status"] = "pending"
-            TASKS[cur]["bot_id"] = None
-            TASKS[cur]["started_at"] = None
-            db.save_task(TASKS[cur])
+            task = TASKS[cur]
+            if BOTS[bot_id].get("protocol_version") == "2":
+                # The v2 lease remains authoritative even if the UI marks the
+                # agent offline earlier than the 120-second task lease.
+                lease_until = task.get("lease_expires_at")
+                if not isinstance(lease_until, (int, float)) or lease_until <= now:
+                    attempt = int(task.get("attempt", 1))
+                    maximum = int(task.get("max_attempts", 3))
+                    if attempt >= maximum:
+                        task["status"] = "failed"
+                        task["error"] = "agent lease expired; maximum attempts reached"
+                        task["finished_at"] = now
+                    else:
+                        task["status"] = "pending"
+                        task["bot_id"] = None
+                        task["started_at"] = None
+                        task["attempt"] = attempt + 1
+                    task["lease_expires_at"] = None
+                    task["lease_issued_at"] = None
+                    db.save_task(task)
+            else:
+                task["status"] = "pending"
+                task["bot_id"] = None
+                task["started_at"] = None
+                db.save_task(task)
         del BOTS[bot_id]
         db.delete_bot(bot_id)
 
