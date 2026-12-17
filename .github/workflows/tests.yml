@@ -27,4 +27,7 @@ jobs:
       - name: Run Python tests
         run: python -m pytest -q
       - name: Check panel JavaScript syntax
-        run: node --check panel/analytics.js
+        run: |
+          node --check panel/analytics.js
+          node --check panel/panel.js
+          node --check panel/modules/tasks.js
