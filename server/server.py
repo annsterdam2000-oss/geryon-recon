@@ -15,6 +15,7 @@ from config import HOST, PORT
 import db
 from state import BOTS, TASKS, load_from_db
 from routes import agent, panel, v2
+from result_store import result_store
 
 app = FastAPI()
 
@@ -69,8 +70,7 @@ async def favicon():
 async def startup_event():
     print("[*] Geryon Recon — starting up...")
     db.init_db()
-    agent.result_store.initialize()
-    v2.result_store.initialize()
+    result_store.initialize()
     load_from_db()
     print(f"[+] loaded {len(BOTS)} bots, {len(TASKS)} tasks from DB")
 
