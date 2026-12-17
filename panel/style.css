@@ -1830,3 +1830,26 @@ body.is-bleeding .sphere-blood .drop-3 {
   background-position: center;
   margin: 0 auto; /* Чтобы центрировать, если нужно */
 }
+
+.task-events {
+    margin: 10px 0 2px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--r-sm);
+    background: rgba(0, 0, 0, 0.12);
+}
+.task-events[hidden] { display: none; }
+.task-event {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border-soft);
+    font-family: var(--font-mono);
+    font-size: 10px;
+}
+.task-event:last-child { border-bottom: 0; }
+.task-event b { color: var(--gold); }
+.task-event span { color: var(--text-mute); }
+.task-event time { color: var(--text-mute); margin-left: auto; }
