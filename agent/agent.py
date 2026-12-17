@@ -81,8 +81,8 @@ def handle_task(client: ServerClient, task: dict):
                     status = outcome.status
                     result = outcome.data
                     error = "; ".join(item.get("message", "") for item in outcome.errors)
-                    if outcome.errors and status != "failed":
-                        result = {**result, "module_errors": outcome.errors}
+                    task["_module_errors"] = outcome.errors
+                    task["_module_warnings"] = outcome.warnings
                 else:
                     if task_type == "http_check":
                         result = func(task)
