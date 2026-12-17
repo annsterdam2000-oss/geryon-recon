@@ -45,6 +45,7 @@ class ResultEnvelope(ContractModel):
     module_version: str = Field(default="0.0.0", min_length=1, max_length=32)
     status: Literal["success", "partial", "failed"]
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    attempt: int = Field(default=1, ge=1, le=100)
     target: TargetRef
     data: dict[str, Any] = Field(default_factory=dict)
     sources: list[ResultSource] = Field(default_factory=list)
