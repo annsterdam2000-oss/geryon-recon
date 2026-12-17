@@ -115,6 +115,14 @@ def test_http_protocol_v2_task_to_canonical_result(monkeypatch):
             "errors": [],
             "warnings": [],
         }
+        wrong_target = {**payload, "target": {"type": "person", "value": "example.org"}}
+        rejected_target = client.post(
+            "/api/v2/agents/agent-http/results",
+            json=wrong_target,
+            headers=headers,
+        )
+        assert rejected_target.status_code == 422
+
         submitted = client.post(
             "/api/v2/agents/agent-http/results",
             json=payload,
