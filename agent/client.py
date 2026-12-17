@@ -24,8 +24,12 @@ class ServerClient:
         self.agent_name = None
         self.meepo_num = None
         
-        # Берем токен из переменной окружения
-        api_token = os.getenv("GERYON_API_TOKEN", "geryon_secret_key_2026")
+        # Берем обязательный токен из переменной окружения
+        api_token = os.getenv("GERYON_API_TOKEN")
+        if not api_token:
+            raise RuntimeError(
+                "Не задан GERYON_API_TOKEN. Проверь файл server/.env."
+            )
         self.headers = {"X-API-Key": api_token}
 
     def get_info(self):
