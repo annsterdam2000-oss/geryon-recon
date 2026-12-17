@@ -141,6 +141,12 @@ class ModuleRegistry:
         if isinstance(value, ModuleResult):
             if not isinstance(value.data, dict):
                 raise ModuleExecutionError(f"module {name} returned non-object result data")
+            output_errors = _schema_errors(value.data, manifest.output_schema)
+            if output_errors:
+                return ModuleResult(
+                    status="failed",
+                    errors=[{"code": "output_validation_error", "message": message} for message in output_errors],
+                )
             return value
         if isinstance(value, dict):
             output_errors = _schema_errors(value, manifest.output_schema)
