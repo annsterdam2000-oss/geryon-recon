@@ -41,12 +41,16 @@ def render_csv(results: Iterable[ResultEnvelope]) -> str:
     writer = csv.writer(output)
     writer.writerow(["result_id", "task_id", "agent_id", "module", "status", "target_type", "target", "created_at", "data_json", "errors_json"])
     for item in items:
-        writer.writerow([
+        cells = [
             str(item.result_id), item.task_id, item.agent_id, item.module,
-            item.status, item.target.type, _csv_safe(item.target.value),
+            item.status, item.target.type, item.target.value,
             item.created_at.isoformat(),
             json.dumps(item.data, ensure_ascii=False, sort_keys=True),
             json.dumps([error.model_dump(mode="json") for error in item.errors], ensure_ascii=False),
+        ]
+        writer.writerow([
+            _csv_safe(value) if isinstance(value, str) else value
+            for value in cells
         ])
     return output.getvalue()
 
