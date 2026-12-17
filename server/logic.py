@@ -148,6 +148,12 @@ def recompute_parents():
             
         # 3. Сохраняем в БД, если статус изменился или мы только что собрали результат
         if t.get("status") != new_status or new_status == "done":
+            old_status = t.get("status", "pending")
+            if old_status != new_status:
+                record_task_event(
+                    t, "task:aggregate_status_changed", actor="scheduler",
+                    details={"from": old_status, "to": new_status},
+                )
             t["status"] = new_status
             db.save_task(t)
 
