@@ -115,12 +115,14 @@ function renderTasks(tasks) {
                         <button class="exp" title="Экспорт результата">↓</button>
                         <button class="life cancel" title="Отменить задачу">■</button>
                         <button class="life retry" title="Повторить задачу">↻</button>
+                        <button class="life history" title="История задачи">≡</button>
                         <button class="rm" title="Удалить задачу">✕</button>
                     </div>
                 </div>
                 <div class="progress"></div>
                 <div class="meta"></div>
                 <div class="result"></div>
+                <div class="task-events" hidden></div>
             `;
             
             // Обновленная обработка удаления с проверкой ошибок
@@ -144,6 +146,7 @@ function renderTasks(tasks) {
             card.querySelector(".retry").onclick = async () => {
                 await taskAction("/api/v2/tasks/" + encodeURIComponent(t.task_id) + "/retry", "Повторный запуск");
             };
+            card.querySelector(".history").onclick = () => toggleTaskEvents(card, t.task_id);
             tasksEl.appendChild(card);
             taskCards[t.task_id] = card;
         }
@@ -219,6 +222,7 @@ function renderTasks(tasks) {
         const metaParts = [];
         metaParts.push(t.bot_id ? `bot: ${t.bot_id}` : "bot: —");
         if (t.retries) metaParts.push(`retries: ${t.retries}`);
+        if (t.attempt) metaParts.push(`attempt: ${t.attempt}/${t.max_attempts || 3}`);
         if (t.error)   metaParts.push(`error: ${t.error}`);
         card.querySelector(".meta").textContent = metaParts.join(" · ");
 
@@ -258,6 +262,34 @@ function renderTasks(tasks) {
             delete taskProgressEls[id];
         }
     });
+}
+
+
+async function toggleTaskEvents(card, taskId) {
+    const container = card.querySelector(".task-events");
+    if (!container.hidden) {
+        container.hidden = true;
+        return;
+    }
+    container.hidden = false;
+    container.textContent = "Загружаю историю…";
+    try {
+        const response = await fetch("/api/v2/tasks/" + encodeURIComponent(taskId) + "/events");
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.detail || response.statusText);
+        const events = payload.events || [];
+        if (!events.length) {
+            container.textContent = "История пока пуста.";
+            return;
+        }
+        container.innerHTML = events.slice().reverse().map(item =>
+            '<div class="task-event"><b>' + escapeHtml(item.event || "event") +
+            '</b><span>' + escapeHtml(item.actor || "server") +
+            '</span><time>' + escapeHtml(item.occurred_at || "") + '</time></div>'
+        ).join("");
+    } catch (error) {
+        container.textContent = "Не удалось загрузить историю задачи.";
+    }
 }
 
 
