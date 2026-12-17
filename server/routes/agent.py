@@ -92,12 +92,19 @@ async def heartbeat(bot_id: str, req: Optional[HeartbeatReq] = None):
         BOTS[bot_id]["info"]["hardware"] = req.hardware
 
     task = None
-    if BOTS[bot_id]["current_task"] is None:
+    bot = BOTS[bot_id]
+    if bot.get("protocol_version") == "2":
+        current_id = bot.get("current_task")
+        current = TASKS.get(current_id) if current_id else None
+        if current and current.get("status") == "running" and current.get("bot_id") == bot_id:
+            current["lease_expires_at"] = time.time() + 120
+            db.save_task(current)
+    elif bot["current_task"] is None:
         task = _find_task_for_bot(bot_id)
 
     await broadcast({"type": "bots", "bots": bots_snapshot()})
     await broadcast({"type": "tasks", "tasks": tasks_snapshot()})
-    return {"ok": True, "task": task}
+    return {"ok": True, "task": task, "protocol_version": bot.get("protocol_version", "1")}
 
 
 def _agent_supports_module(bot: dict, module_name: str) -> bool:
