@@ -52,10 +52,10 @@ def _clear_agent_task(agent_id: str, task_id: str) -> None:
         bot["current_task"] = None
 
 
-def _expire_agent_lease(task_id: str, task: dict, now: float) -> None:
+def _expire_agent_lease(task_id: str, task: dict, now: float) -> bool:
     lease_until = task.get("lease_expires_at")
     if task.get("status") != "running" or not isinstance(lease_until, (int, float)) or lease_until > now:
-        return
+        return False
     agent_id = task.get("bot_id")
     attempts = int(task.get("attempt", 1))
     max_attempts = int(task.get("max_attempts", DEFAULT_MAX_ATTEMPTS))
@@ -73,6 +73,7 @@ def _expire_agent_lease(task_id: str, task: dict, now: float) -> None:
     db.save_task(task)
     if agent_id:
         _clear_agent_task(agent_id, task_id)
+    return True
 
 
 def _task_envelope(task_id: str, agent_id: str, task: dict) -> TaskEnvelope:
@@ -117,8 +118,11 @@ async def next_agent_task(agent_id: str):
         raise HTTPException(status_code=409, detail="Agent must register with protocol_version=2")
 
     now = datetime.now(timezone.utc).timestamp()
+    expired_any = False
     for task_id, task in TASKS.items():
-        _expire_agent_lease(task_id, task, now)
+        expired_any = _expire_agent_lease(task_id, task, now) or expired_any
+    if expired_any:
+        recompute_parents()
 
     current_id = bot.get("current_task")
     if current_id:
