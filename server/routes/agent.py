@@ -18,6 +18,7 @@ from geryon_core.contracts import AgentDescriptor
 from geryon_core.agents import supports_module
 from module_catalog import MODULE_CATALOG
 from geryon_core.legacy import legacy_result_to_envelope
+from geryon_core.task_lifecycle import transition_task
 from result_store import result_store
 
 
@@ -129,7 +130,7 @@ def _find_task_for_bot(bot_id: str):
                 continue
             if not t.get("parent_id"):
                 continue
-            t["status"] = "running"
+            transition_task(t, "running", actor=bot_id, event="task:assigned")
             t["bot_id"] = bot_id
             t["started_at"] = time.time()
             BOTS[bot_id]["current_task"] = tid
@@ -150,7 +151,7 @@ def _find_task_for_bot(bot_id: str):
             continue
         if not _agent_supports_module(bot, t["task_type"]):
             continue
-        t["status"] = "running"
+        transition_task(t, "running", actor=bot_id, event="task:assigned")
         t["bot_id"] = bot_id
         t["started_at"] = time.time()
         BOTS[bot_id]["current_task"] = tid
