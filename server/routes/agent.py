@@ -15,6 +15,7 @@ from deps import verify_token
 import db
 from uuid import NAMESPACE_URL, uuid5
 from geryon_core.contracts import AgentDescriptor
+from geryon_core.agents import supports_module
 from module_catalog import MODULE_CATALOG
 from geryon_core.legacy import legacy_result_to_envelope
 from result_store import result_store
@@ -100,14 +101,16 @@ async def heartbeat(bot_id: str, req: Optional[HeartbeatReq] = None):
 
 
 def _agent_supports_module(bot: dict, module_name: str) -> bool:
-    if module_name not in bot.get("modules", []):
-        return False
     try:
         manifest = MODULE_CATALOG.get(module_name)
     except KeyError:
         return False
-    advertised_version = bot.get("module_versions", {}).get(module_name)
-    return not advertised_version or advertised_version == manifest.version
+    return supports_module(
+        bot.get("modules", []),
+        bot.get("module_versions", {}),
+        module_name,
+        manifest.version,
+    )
 
 
 def _find_task_for_bot(bot_id: str):
