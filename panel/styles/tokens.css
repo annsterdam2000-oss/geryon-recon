@@ -1,0 +1,41 @@
+/* Geryon Recon — design tokens. Палитра и шрифты сохранены. */
+:root {
+    /* --- фон --- */
+    --bg: #0d0f13;
+    --bg-elev: #131720;
+    --bg-panel: #161a20;
+    --bg-inset: #0a0c10;
+
+    /* --- границы --- */
+    --border: #242a33;
+    --border-soft: #1c2129;
+    --border-gold: #c8aa6e55;
+
+    /* --- текст --- */
+    --text: #e6e8eb;
+    --text-dim: #8b93a1;
+    --text-mute: #5a6270;
+
+    /* --- Dota-инспиред палитра --- */
+    --invoker-gold: #c8aa6e;
+    --invoker-bright: #e6c98a;
+    --arc-warden: #6b8ec9;
+    --radiant: #4a9e5c;
+    --dire: #c23c2a;
+    --mars-arena: #d4a84b;
+
+    /* --- семантические алиасы --- */
+    --gold: var(--invoker-gold);
+    --gold-bright: var(--invoker-bright);
+    --info: var(--arc-warden);
+    --warn: var(--mars-arena);
+
+    /* --- радиусы --- */
+    --r-sm: 4px;
+    --r: 8px;
+    --r-lg: 12px;
+
+    /* --- шрифты --- */
+    --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+}

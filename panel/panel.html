@@ -3,103 +3,102 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Geryon Recon</title>
+    <meta name="theme-color" content="#0d0f13">
+    <title>Geryon Recon — Рабочая панель</title>
     <link rel="icon" href="data:,">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
-
-<header class="topbar">
-    <div class="brand">
-        <a class="brand-back" href="/" title="В главное меню">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="16" height="16">
-                <path d="M3 11l9-8 9 8"/>
-                <path d="M5 10v10h5v-6h4v6h5V10"/>
-            </svg>
+<body class="dashboard-page">
+<div class="app-frame">
+    <aside class="sidebar">
+        <a class="sidebar-brand" href="/menu">
+            <span class="sidebar-mark" aria-hidden="true">☄</span>
+            <span><strong>Geryon Recon</strong><small>distributed framework</small></span>
         </a>
-        <span class="brand-icon">🛡</span>
-        <span class="brand-name">Geryon <span class="brand-sub">Recon</span></span>
-        <a class="brand-back" href="/analytics" title="Аналитика и отчёты">📊</a>
-    </div>
-    <div class="topbar-meta">
-        <span class="dot"></span>
-        <span id="server-status">local · 127.0.0.1:5555</span>
-    </div>
-</header>
+        <div class="sidebar-label">Рабочее пространство</div>
+        <nav class="sidebar-nav" aria-label="Навигация панели">
+            <a class="sidebar-link active" href="#overview"><span class="nav-icon">⌂</span>Обзор</a>
+            <a class="sidebar-link" href="#new-task"><span class="nav-icon">＋</span>Новая задача</a>
+            <a class="sidebar-link" href="#agents"><span class="nav-icon">◎</span>Агенты</a>
+            <a class="sidebar-link" href="#task-board"><span class="nav-icon">▤</span>Задачи</a>
+            <a class="sidebar-link" href="/analytics"><span class="nav-icon">▥</span>Аналитика</a>
+            <a class="sidebar-link" href="/about"><span class="nav-icon">◈</span>О проекте</a>
+        </nav>
+        <div class="sidebar-spacer"></div>
+        <div class="sidebar-note"><b>LOCAL-FIRST</b><br>Управление задачами и агентами в локальном экземпляре Geryon.</div>
+        <div class="sidebar-bottom">STABLE 1.4.0 · 2.0.0 DEV</div>
+    </aside>
 
-<main class="container">
+    <main class="workspace" id="overview">
+        <header class="workspace-header">
+            <span class="breadcrumb">GERYON / WORKSPACE / OVERVIEW</span>
+            <div class="workspace-status"><span class="dot"></span><span id="server-status">LOCAL INSTANCE · 127.0.0.1:5555</span></div>
+        </header>
 
-    <section class="panel new-task-panel">
-        <h2 class="panel-title">
-            <svg class="pt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9"/>
-                <line x1="12" y1="8" x2="12" y2="16"/>
-                <line x1="8" y1="12" x2="16" y2="12"/>
-            </svg>
-            Новая задача
-        </h2>
-        <div class="new-task">
-            <select id="task-type">
-                <option value="email">email</option>
-                <option value="email_reg">email_reg (где зарегистрирован)</option>
-                <option value="domain">domain</option>
-                <option value="username">username</option>
-                <option value="ip">ip</option>
-                <option value="phone">phone</option>
-                <option value="person">person (ФИО)</option>
-                <option value="telegram">telegram (@username)</option>
-                <option value="geo">geo (координаты / адрес)</option>
-                <option value="exif">exif (путь к фото / URL)</option>
-            </select>
-            <input id="task-target" type="text"
-                   placeholder="email / домен / ник / IP / телефон / ФИО / @telegram / координаты / путь к фото">
-            <button id="task-add">Поставить задачу</button>
-        </div>
-    </section>
-
-    <div class="grid">
-        <section class="panel col-bots">
-            <h2 class="panel-title">
-                <svg class="pt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9"/>
-                    <ellipse cx="12" cy="12" rx="9" ry="3.6"/>
-                    <ellipse cx="12" cy="12" rx="3.6" ry="9"/>
-                    <line x1="3" y1="12" x2="21" y2="12"/>
-                </svg>
-                Агенты <span class="counter" id="bots-count">0</span>
-            </h2>
-            <div id="bots"></div>
-        </section>
-
-        <section class="panel col-tasks">
-            <h2 class="panel-title">
-                <svg class="pt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="5" y="4" width="14" height="16" rx="2"/>
-                    <line x1="9" y1="9" x2="15" y2="9"/>
-                    <line x1="9" y1="13" x2="15" y2="13"/>
-                    <line x1="9" y1="17" x2="13" y2="17"/>
-                </svg>
-                Задачи <span class="counter" id="tasks-count">0</span>
-            </h2>
-
-            <div class="task-filter" id="task-filter">
-                <button class="tf-btn active" data-filter="all">Все</button>
-                <button class="tf-btn" data-filter="pending">В очереди</button>
-                <button class="tf-btn" data-filter="running">Выполняются</button>
-                <button class="tf-btn" data-filter="done">Завершены</button>
-                <button class="tf-btn" data-filter="failed">С ошибкой</button>
-                <button class="tf-btn" data-filter="cancelled">Отменены</button>
+        <section class="workspace-intro">
+            <div>
+                <div class="workspace-kicker">COMMAND CENTER</div>
+                <h1 class="workspace-title">Рабочая панель</h1>
+                <p class="workspace-subtitle">Состояние распределённой системы и управление задачами.</p>
             </div>
-
-            <div id="tasks"></div>
+            <div class="workspace-version">GERYON RECON / 2.0.0 DEV</div>
         </section>
-    </div>
 
-</main>
+        <section class="dashboard-metrics" aria-label="Сводка системы">
+            <article class="metric-card">
+                <div><div class="metric-label">Подключённые агенты</div><div class="metric-value" id="bots-count" aria-live="polite">0</div></div>
+                <span class="metric-icon" aria-hidden="true">◎</span>
+            </article>
+            <article class="metric-card">
+                <div><div class="metric-label">Задачи в системе</div><div class="metric-value" id="tasks-count" aria-live="polite">0</div></div>
+                <span class="metric-icon" aria-hidden="true">▤</span>
+            </article>
+        </section>
 
+        <section class="panel new-task-panel" id="new-task">
+            <h2 class="panel-title"><span class="pt-icon" aria-hidden="true">＋</span>Новая задача</h2>
+            <div class="new-task">
+                <select id="task-type" aria-label="Тип задачи">
+                    <option value="email">email</option>
+                    <option value="email_reg">email_reg (где зарегистрирован)</option>
+                    <option value="domain">domain</option>
+                    <option value="username">username</option>
+                    <option value="ip">ip</option>
+                    <option value="phone">phone</option>
+                    <option value="person">person (ФИО)</option>
+                    <option value="telegram">telegram (@username)</option>
+                    <option value="geo">geo (координаты / адрес)</option>
+                    <option value="exif">exif (путь к фото / URL)</option>
+                </select>
+                <input id="task-target" type="text" autocomplete="off" placeholder="Укажи цель: домен, ник, email, IP или другой идентификатор" aria-label="Цель задачи">
+                <button id="task-add" type="button">Поставить задачу <span aria-hidden="true">→</span></button>
+            </div>
+        </section>
+
+        <div class="dashboard-columns">
+            <section class="panel col-bots" id="agents">
+                <h2 class="panel-title"><span class="pt-icon" aria-hidden="true">◎</span>Агенты</h2>
+                <div id="bots"></div>
+            </section>
+
+            <section class="panel col-tasks" id="task-board">
+                <h2 class="panel-title"><span class="pt-icon" aria-hidden="true">▤</span>Задачи</h2>
+                <div class="task-filter" id="task-filter" role="group" aria-label="Фильтр задач">
+                    <button class="tf-btn active" type="button" data-filter="all">Все</button>
+                    <button class="tf-btn" type="button" data-filter="pending">В очереди</button>
+                    <button class="tf-btn" type="button" data-filter="running">Выполняются</button>
+                    <button class="tf-btn" type="button" data-filter="done">Завершены</button>
+                    <button class="tf-btn" type="button" data-filter="failed">С ошибкой</button>
+                    <button class="tf-btn" type="button" data-filter="cancelled">Отменены</button>
+                </div>
+                <div id="tasks"></div>
+            </section>
+        </div>
+    </main>
+</div>
 <script type="module" src="/static/panel.js"></script>
 <script src="/static/panel-fade.js"></script>
 </body>

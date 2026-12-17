@@ -3,7 +3,9 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Geryon Recon</title>
+    <meta name="theme-color" content="#0d0f13">
+    <meta name="description" content="Geryon Recon — локальная распределённая OSINT-платформа.">
+    <title>Geryon Recon — рабочая среда</title>
     <link rel="icon" href="data:,">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11,63 +13,79 @@
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body class="menu-page">
-
-<main class="menu-screen">
-
-    <div class="menu-hero">
-        <!-- ТУТ ТЕПЕРЬ НАШ ЛОГОТИП ИНВОКЕРА -->
-        <div class="logo-geryon"></div>
-
-        <h1 class="menu-title">Geryon <span>Recon</span></h1>
-        <p class="menu-sub">Distributed OSINT framework</p>
-        <p class="menu-tag">Три тела. Одна цель.</p>
-    </div>
-
-    <div class="menu-actions">
-        <a class="menu-btn menu-btn-primary" href="/panel">
-            Начать работу
+<div class="menu-shell">
+    <header class="menu-topbar">
+        <a class="menu-brand" href="/menu" aria-label="Geryon Recon — главное меню">
+            <span class="menu-brand-mark" aria-hidden="true">☄</span>
+            <span class="menu-brand-name">Geryon <span>Recon</span></span>
         </a>
-        <a class="menu-btn" href="/analytics">Аналитика и отчёты</a>
-        <a class="menu-btn" href="/about">
-            О проекте
-        </a>
-        <a class="menu-btn menu-btn-ghost" href="https://github.com/annsterdam2000-oss/geryon-recon" target="_blank" rel="noopener">
-            GitHub
-        </a>
-    </div>
+        <span class="menu-top-meta">LOCAL INTELLIGENCE WORKSPACE</span>
+    </header>
 
-    <footer class="menu-footer">
-        <span class="menu-meta">local · 127.0.0.1:5555</span>
-        <span class="menu-meta">v1.3.0 · 2026</span>
+    <main class="menu-main">
+        <section class="menu-hero" aria-labelledby="menu-title">
+            <div class="logo-geryon" aria-hidden="true">
+                <svg viewBox="0 0 100 100" fill="none">
+                    <circle cx="50" cy="50" r="31" stroke="currentColor" stroke-width="1.5" opacity=".85"/>
+                    <ellipse cx="50" cy="50" rx="31" ry="12" stroke="currentColor" stroke-width="1.2" transform="rotate(45 50 50)" opacity=".8"/>
+                    <ellipse cx="50" cy="50" rx="31" ry="12" stroke="currentColor" stroke-width="1.2" transform="rotate(-45 50 50)" opacity=".8"/>
+                    <circle cx="50" cy="50" r="5" fill="#e6c98a"/>
+                    <circle cx="50" cy="19" r="3" fill="#c8aa6e"/>
+                    <circle cx="23" cy="66" r="3" fill="#6b8ec9"/>
+                    <circle cx="77" cy="66" r="3" fill="#4a9e5c"/>
+                </svg>
+            </div>
+            <h1 class="menu-title" id="menu-title">Geryon <span>Recon</span></h1>
+            <p class="menu-sub">Distributed OSINT framework</p>
+            <p class="menu-tag"><strong>Три тела. Одна цель.</strong><br>Собирай открытые данные, управляй агентами и превращай результаты в понятную картину.</p>
+        </section>
+
+        <nav class="menu-actions" aria-label="Основная навигация">
+            <a class="menu-card menu-card-primary" href="/panel">
+                <span class="menu-card-icon" aria-hidden="true">⌘</span>
+                <span class="menu-card-copy"><strong>Рабочая панель</strong><small>Задачи, агенты и результаты в одном пространстве</small></span>
+                <span class="menu-card-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="menu-card" href="/analytics">
+                <span class="menu-card-icon" aria-hidden="true">▥</span>
+                <span class="menu-card-copy"><strong>Аналитика и отчёты</strong><small>Сводки, сравнение результатов и экспорт</small></span>
+                <span class="menu-card-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="menu-card" href="/about">
+                <span class="menu-card-icon" aria-hidden="true">◈</span>
+                <span class="menu-card-copy"><strong>О проекте</strong><small>Архитектура, стек и сведения о Geryon</small></span>
+                <span class="menu-card-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="menu-card" href="https://github.com/annsterdam2000-oss/geryon-recon" target="_blank" rel="noopener noreferrer">
+                <span class="menu-card-icon" aria-hidden="true">⌁</span>
+                <span class="menu-card-copy"><strong>Исходный код</strong><small>Репозиторий проекта на GitHub</small></span>
+                <span class="menu-card-arrow" aria-hidden="true">↗</span>
+            </a>
+        </nav>
+    </main>
+
+    <footer class="menu-bottom">
+        <span>LOCAL INSTANCE · 127.0.0.1:5555</span>
+        <span>STABLE 1.4.0 · 2.0.0 IN DEVELOPMENT</span>
     </footer>
+</div>
 
-</main>
-
-<!-- ============ ПАСХАЛКА: NOSIGNAL + ГЛАЗ ============ -->
 <div id="nosignal-overlay" class="nosignal-overlay" aria-hidden="true">
     <div class="nosignal-content">
-        <div class="nosignal-text">
-            NOSIGNAL<span class="nosignal-cursor">_</span>
-        </div>
+        <div class="nosignal-text">NOSIGNAL<span class="nosignal-cursor">_</span></div>
         <div class="nosignal-sub">// PLEASE RELOAD</div>
     </div>
-
     <div class="nosignal-eye" aria-hidden="true">
         <svg viewBox="0 0 240 120" fill="none" aria-hidden="true">
-            <path d="M 20 60 Q 120 -10 220 60 Q 120 130 20 60 Z"
-                  stroke="#c23c2a" stroke-width="2" fill="none" opacity="0.85"/>
+            <path d="M 20 60 Q 120 -10 220 60 Q 120 130 20 60 Z" stroke="#c23c2a" stroke-width="2" fill="none" opacity="0.85"/>
             <circle cx="120" cy="60" r="26" fill="#c23c2a" opacity="0.15"/>
             <circle cx="120" cy="60" r="26" stroke="#c23c2a" stroke-width="1.5" fill="none"/>
-            <circle cx="120" cy="60" r="10" fill="#c23c2a" opacity="0.95">
-                <animate attributeName="r" values="10;11.5;10" dur="1.6s" repeatCount="indefinite"/>
-            </circle>
+            <circle cx="120" cy="60" r="10" fill="#c23c2a" opacity="0.95"><animate attributeName="r" values="10;11.5;10" dur="1.6s" repeatCount="indefinite"/></circle>
             <circle cx="115" cy="55" r="2.5" fill="#ff8a7a" opacity="0.9"/>
-            <path d="M 55 40 L 60 52 M 85 25 L 88 40 M 120 20 L 120 36 M 155 25 L 152 40 M 185 40 L 180 52"
-                  stroke="#c23c2a" stroke-width="1.5" opacity="0.6"/>
+            <path d="M 55 40 L 60 52 M 85 25 L 88 40 M 120 20 L 120 36 M 155 25 L 152 40 M 185 40 L 180 52" stroke="#c23c2a" stroke-width="1.5" opacity="0.6"/>
         </svg>
     </div>
 </div>
-
 <script src="/static/menu.js"></script>
 </body>
 </html>
