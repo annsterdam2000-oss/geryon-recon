@@ -98,5 +98,7 @@ def test_pdf_report_produces_valid_pdf_when_unicode_font_is_available():
 
 def test_csv_export_neutralizes_formula_like_target_values():
     item = result("=HYPERLINK(\"https://example.org\",\"click\")")
+    item.task_id = "+SUM(1,1)"
     rows = list(csv.reader(render_csv([item]).splitlines()))
     assert rows[1][6].startswith("'=")
+    assert rows[1][1].startswith("'+")
