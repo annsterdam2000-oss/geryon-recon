@@ -3,16 +3,14 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
-from config import DB_PATH
 from deps import verify_token
 from module_catalog import MODULE_CATALOG
 from geryon_core.analytics import build_entity_graph, compare_result_sets, summarize_results
-from geryon_core.persistence import SQLiteResultStore
 from geryon_core.reporting import render_csv, render_html, render_json, render_pdf
 from state import TASKS
 
 router = APIRouter(prefix="/api/v2", tags=["api-v2"], dependencies=[Depends(verify_token)])
-result_store = SQLiteResultStore(DB_PATH)
+from result_store import result_store
 
 
 def _task_ids(task_id: str) -> list[str]:
