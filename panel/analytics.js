@@ -42,6 +42,30 @@
       relationBody.appendChild(row);
     }
   }
+  async function loadAgents() {
+    const response = await api("/api/v2/agents");
+    const agents = await response.json();
+    const body = $("agents-body"); body.replaceChildren();
+    for (const agent of agents) {
+      const row = document.createElement("tr");
+      const moduleText = Object.entries(agent.modules || {})
+        .map(([name, version]) => `${name} (${version})`).join(", ");
+      const values = [
+        `${agent.agent_name} · ${agent.hostname}`,
+        agent.status,
+        `protocol ${agent.protocol_version} · ${agent.agent_version}`,
+        moduleText || "—",
+        agent.current_task || "—",
+      ];
+      for (const value of values) {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.appendChild(cell);
+      }
+      body.appendChild(row);
+    }
+    $("agents-meta").textContent = `Агентов: ${agents.length} · версии модулей сверяются с серверным каталогом.`;
+  }
   async function loadResults() {
     const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(resultOffset) });
     for (const [id, key] of [["filter-task","task_id"],["filter-module","module"],["filter-status","status"],["filter-target","target"]]) {
@@ -96,5 +120,5 @@
       link.download = `geryon-${task}.${format}`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1500);
     } catch (error) { showError(error); }
   }));
-  Promise.all([loadOverview(), loadResults()]).catch(showError);
+  Promise.all([loadOverview(), loadResults(), loadAgents()]).catch(showError);
 })();
