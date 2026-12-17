@@ -16,6 +16,7 @@ from .registry import ModuleCatalog, ModuleRegistrationError
 from .legacy import legacy_result_to_envelope
 from .persistence import ResultConflictError, SQLiteResultStore
 from .task_lifecycle import TaskTransitionError, prepare_task_retry, record_task_event, transition_task
+from .sdk import ModuleContext, ModuleExecutionError, ModuleRegistry, ModuleResult
 
 __all__ = [
     "AgentDescriptor",
@@ -30,6 +31,10 @@ __all__ = [
     "TaskEnvelope",
     "ResultConflictError",
     "SQLiteResultStore",
+    "ModuleContext",
+    "ModuleExecutionError",
+    "ModuleRegistry",
+    "ModuleResult",
     "TaskTransitionError",
     "prepare_task_retry",
     "record_task_event",
