@@ -129,6 +129,9 @@ class ServerClient:
                     headers=self.headers,
                     timeout=15,
                 )
+                if 400 <= response.status_code < 500:
+                    print(f"[!] canonical result rejected (HTTP {response.status_code}): {response.text[:500]}")
+                    return False
                 response.raise_for_status()
                 print(f"[+] canonical result {envelope['task_id']} accepted")
                 return True
