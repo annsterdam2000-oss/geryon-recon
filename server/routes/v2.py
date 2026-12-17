@@ -102,9 +102,24 @@ async def analytics_compare(
     left_task_id: str = Query(min_length=1, max_length=128),
     right_task_id: str = Query(min_length=1, max_length=128),
 ):
-    left = [item for offset in range(0, min(_task_count(left_task_id), 10000), 500) for item in _task_page(left_task_id, limit=500, offset=offset)]
-    right = [item for offset in range(0, min(_task_count(right_task_id), 10000), 500) for item in _task_page(right_task_id, limit=500, offset=offset)]
-    return compare_result_sets(left, right)
+    left_total = _task_count(left_task_id)
+    right_total = _task_count(right_task_id)
+    cap = 10000
+    left = [
+        item
+        for offset in range(0, min(left_total, cap), 500)
+        for item in _task_page(left_task_id, limit=500, offset=offset)
+    ]
+    right = [
+        item
+        for offset in range(0, min(right_total, cap), 500)
+        for item in _task_page(right_task_id, limit=500, offset=offset)
+    ]
+    comparison = compare_result_sets(left, right)
+    comparison["left_total_available"] = left_total
+    comparison["right_total_available"] = right_total
+    comparison["truncated"] = left_total > cap or right_total > cap
+    return comparison
 
 
 @router.get("/reports/{task_id}")
