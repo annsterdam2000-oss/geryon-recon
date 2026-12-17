@@ -82,7 +82,10 @@ def handle_task(client: ServerClient, task: dict):
 
     elapsed = round(time.time() - t0, 2)
     print(f"[=] task {task_id} -> {status} за {elapsed}с")
-    client.send_result(task_id, status, result, error)
+    if task.get("_v2"):
+        client.send_result_v2(task, status, result, error)
+    else:
+        client.send_result(task_id, status, result, error)
 
 def agent_loop(fallback_name: str = "agent"):
     # Теперь SERVER берется из конфига сверху
@@ -91,9 +94,24 @@ def agent_loop(fallback_name: str = "agent"):
 
     while True:
         try:
-            data = client.heartbeat()
-            if data.get("task"):
-                handle_task(client, data["task"])
+            client.heartbeat()
+            if client.protocol_version == "2":
+                envelope = client.next_task_v2()
+                if envelope:
+                    task = {
+                        "task_id": envelope["task_id"],
+                        "task_type": envelope["module"],
+                        "target": envelope["target"]["value"],
+                        **envelope.get("parameters", {}),
+                        "_v2": envelope,
+                    }
+                    if task["task_type"] == "http_check" and not task.get("url"):
+                        task["url"] = task["target"]
+                    handle_task(client, task)
+            else:
+                data = client.heartbeat()
+                if data.get("task"):
+                    handle_task(client, data["task"])
         except Exception as e:
             print(f"[{fallback_name}] [!] heartbeat failed: {e}")
         time.sleep(HEARTBEAT_INTERVAL)
