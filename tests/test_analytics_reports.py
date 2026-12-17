@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from geryon_core.analytics import compare_result_sets, summarize_results
+from geryon_core.analytics import build_entity_graph, compare_result_sets, summarize_results
 from geryon_core.contracts import ResultEnvelope, TargetRef
 from geryon_core.reporting import render_csv, render_html, render_json
 
@@ -39,3 +39,38 @@ def test_reports_escape_html_and_include_result_data():
     assert "&lt;unsafe&gt;" in html_report
     assert "example.org" not in render_json([item])
     assert "result_id" in render_csv([item])
+
+
+
+def test_entity_graph_uses_only_explicit_entities_and_relations():
+    item = result(
+        data={
+            "entities": [
+                {"type": "email", "value": "user@example.org"},
+                {"type": "domain", "value": "example.org"},
+            ],
+            "relations": [{
+                "source": {"type": "email", "value": "user@example.org"},
+                "target": {"type": "domain", "value": "example.org"},
+                "type": "observed_on",
+            }],
+            "free_text": "unstructured text must not become a node",
+        },
+    )
+    graph = build_entity_graph([item])
+    assert graph["node_count"] == 3
+    assert graph["edge_count"] == 1
+    assert graph["edges"][0]["type"] == "observed_on"
+    assert all("unstructured" not in node["value"] for node in graph["nodes"])
+
+
+def test_entity_graph_does_not_create_edges_to_unknown_nodes():
+    item = result(data={
+        "relations": [{
+            "source": {"type": "email", "value": "missing@example.org"},
+            "target": {"type": "domain", "value": "example.org"},
+            "type": "associated_with",
+        }],
+    })
+    graph = build_entity_graph([item])
+    assert graph["edge_count"] == 0
