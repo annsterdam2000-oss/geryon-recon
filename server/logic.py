@@ -95,8 +95,10 @@ def recompute_parents():
         # 1. Определяем статус родителя
         if "running" in statuses:
             new_status = "running"
-        elif statuses <= {"done", "failed"}:
-            new_status = "done"  # Даже если часть упала, задача завершена
+        elif statuses == {"cancelled"}:
+            new_status = "cancelled"
+        elif statuses <= {"done", "failed", "cancelled"}:
+            new_status = "done"  # Смешанный результат завершённых подзадач
         else:
             new_status = "pending"
             
