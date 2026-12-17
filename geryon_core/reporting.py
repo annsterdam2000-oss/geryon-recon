@@ -30,7 +30,7 @@ def render_json(results: Iterable[ResultEnvelope]) -> str:
 
 def _csv_safe(value: str) -> str:
     """Prevent spreadsheet applications from evaluating untrusted cell values."""
-    if value.startswith(("=", "+", "-", "@", "\t", "\r")):
+    if value.lstrip(" \\t\\r\\n").startswith(("=", "+", "-", "@")):
         return "'" + value
     return value
 
