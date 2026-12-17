@@ -341,6 +341,15 @@ async def list_modules():
     return [item.model_dump(mode="json") for item in MODULE_CATALOG.list(enabled_only=True)]
 
 
+@router.get("/modules/{module_name}")
+async def get_module(module_name: str):
+    try:
+        manifest = MODULE_CATALOG.get(module_name)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Unknown module") from exc
+    return manifest.model_dump(mode="json")
+
+
 @router.get("/results")
 async def list_results(
     task_id: str | None = None,
