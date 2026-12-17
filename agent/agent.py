@@ -94,8 +94,8 @@ def agent_loop(fallback_name: str = "agent"):
 
     while True:
         try:
-            client.heartbeat()
             if client.protocol_version == "2":
+                client.heartbeat()
                 envelope = client.next_task_v2()
                 if envelope:
                     task = {
