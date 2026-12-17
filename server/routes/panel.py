@@ -80,10 +80,12 @@ async def remove_task(task_id: str):
                     if BOTS[s["bot_id"]].get("current_task") == sid:
                         BOTS[s["bot_id"]]["current_task"] = None
                 del TASKS[sid]
+                db.delete_task(sid)
     if t.get("bot_id") and t["bot_id"] in BOTS:
         if BOTS[t["bot_id"]].get("current_task") == task_id:
             BOTS[t["bot_id"]]["current_task"] = None
     del TASKS[task_id]
+    db.delete_task(task_id)
     await broadcast({"type": "tasks", "tasks": tasks_snapshot()})
     await broadcast({"type": "bots", "bots": bots_snapshot()})
     return {"ok": True}
