@@ -6,7 +6,7 @@ from models import TaskReq
 from state import BOTS, TASKS, is_parent, broadcast, bots_snapshot, tasks_snapshot
 from logic import cleanup, create_composite_task, create_simple_task
 from deps import verify_token
-from config import SIMPLE_MODULES
+from module_catalog import MODULE_CATALOG
 import db
 
 
@@ -15,12 +15,13 @@ router = APIRouter()
 
 @router.post("/task", dependencies=[Depends(verify_token)])
 async def create_task(req: TaskReq):
-    # Валидация типа задачи
-    if req.task_type not in COMPOSITE_MODULES and req.task_type not in SIMPLE_MODULES:
-        raise HTTPException(
-            status_code=400, 
-            detail=f"Unknown task type: {req.task_type}"
-        )
+    # Проверяем тип задачи по общему каталогу модулей.
+    try:
+        manifest = MODULE_CATALOG.get(req.task_type)
+    except KeyError:
+        raise HTTPException(status_code=400, detail=f"Unknown task type: {req.task_type}")
+    if not manifest.enabled:
+        raise HTTPException(status_code=400, detail=f"Module is internal or disabled: {req.task_type}")
 
     if req.task_type in COMPOSITE_MODULES:
         task_id = create_composite_task(req.task_type, req.target)
