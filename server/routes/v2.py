@@ -2,17 +2,17 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from datetime import datetime, timezone
+
+from result_store import result_store
 
 from deps import verify_token
 from module_catalog import MODULE_CATALOG
 from geryon_core.analytics import build_entity_graph, compare_result_sets, summarize_results
 from geryon_core.reporting import render_csv, render_html, render_json, render_pdf
-from datetime import datetime, timezone
-
 from state import BOTS, TASKS, bot_status
 
 router = APIRouter(prefix="/api/v2", tags=["api-v2"], dependencies=[Depends(verify_token)])
-from result_store import result_store
 
 
 def _task_ids(task_id: str) -> list[str]:
