@@ -1,36 +1,40 @@
-# Geryon Recon 2.0 — Module SDK
+# Geryon Recon 2.0 — SDK модулей
 
-## Design
+## Назначение
 
-The SDK gives every module the same execution context and structured return type while preserving existing 1.x module functions through explicit adapters.
+SDK предоставляет всем модулям единый контекст выполнения и единый формат результата. При этом существующие функции модулей версии 1.x продолжают работать через явные адаптеры.
 
-- `ModuleContext`: task ID, agent ID, typed target, parameters, attempt number and optional timezone-aware deadline.
-- `ModuleResult`: success / partial / failed status, object data, structured errors and warnings.
-- `ModuleManifest`: module name/version, category, description, input/output JSON Schema subset, timeout metadata, capabilities and safety profile.
-- `ModuleRegistry`: explicit registration of trusted local Python callables, deterministic manifest lookup and execution.
+- `ModuleContext` — идентификатор задачи и агента, типизированная цель, параметры, номер попытки и необязательный срок выполнения с часовым поясом.
+- `ModuleResult` — статус `success` / `partial` / `failed`, данные в виде объекта, структурированные ошибки и предупреждения.
+- `ModuleManifest` — имя и версия модуля, категория, описание, подмножество JSON Schema для входных и выходных данных, сведения о таймауте, возможности и профиль безопасности.
+- `ModuleRegistry` — явная регистрация доверенных локальных обработчиков Python, поиск манифестов и выполнение модулей.
 
-The registry does not import Python files from user-controlled paths and does not execute arbitrary uploaded code. New modules must be registered by the agent application. This keeps plugin discovery separate from code execution.
+Реестр не импортирует Python-файлы из путей, контролируемых пользователем, и не выполняет произвольный загруженный код. Новые модули регистрируются приложением агента. Обнаружение модулей таким образом отделено от выполнения кода.
 
-## Input and output contracts
+## Контракты входных и выходных данных
 
-The current SDK validates the manifest JSON Schema subset used by Geryon:
-- object, array, string, integer, number and boolean types;
-- required object properties;
-- nested properties;
-- string minLength, maxLength and enum.
+Текущая реализация SDK проверяет используемое Geryon подмножество JSON Schema:
 
-Unsupported JSON Schema keywords are metadata only until implemented. The SDK returns structured validation errors rather than calling a handler with invalid input. Module outputs must be JSON-like objects and are checked against the output schema subset.
+- типы `object`, `array`, `string`, `integer`, `number` и `boolean`;
+- обязательные свойства объектов;
+- вложенные свойства;
+- ограничения строк `minLength`, `maxLength` и список допустимых значений `enum`.
 
-## Legacy adapters
+Ключевые слова JSON Schema, которые пока не реализованы, остаются описательными данными и не участвуют в проверке. Если входные данные не проходят проверку, SDK возвращает структурированные ошибки и не вызывает обработчик. Результат модуля должен быть объектом, совместимым с JSON, и проверяется по выходной схеме.
 
-The agent builds its registry from the existing `MODULE_FUNCS` table. The adapter maps:
-- normal modules: `ModuleContext.target.value` → existing string argument;
-- `http_check`: target and parameters → existing task dictionary.
+## Адаптеры совместимости с 1.x
 
-The module implementations themselves remain unchanged in this migration. That avoids an all-at-once rewrite and lets modules move to `ModuleContext` incrementally.
+Агент строит реестр на основе существующей таблицы `MODULE_FUNCS`. Адаптер преобразует вызов следующим образом:
 
-## Execution and safety
+- обычные модули получают `ModuleContext.target.value` как прежний строковый аргумент;
+- `http_check` получает цель и параметры в виде прежнего словаря задачи.
 
-The initial built-in manifests declare read-only public-data capabilities. Network modules must continue to enforce bounded requests and their own connection/read timeouts. Manifest `timeout_seconds` is scheduling metadata; it is not an OS-level hard kill of a Python handler. A later SDK iteration can add cooperative cancellation for handlers that opt into it.
+Сами реализации модулей на этом этапе не переписываются. Это позволяет отказаться от одномоментной миграции и переводить отдельные модули на `ModuleContext` постепенно.
 
-Results are normalized into `ModuleResult`, then uploaded through the canonical ResultEnvelope transport. A module failure does not crash the agent loop.
+## Выполнение и безопасность
+
+Встроенные манифесты объявляют возможности только для чтения общедоступных данных. Сетевые модули по-прежнему обязаны ограничивать объём запросов и задавать собственные таймауты соединения и чтения.
+
+Поле манифеста `timeout_seconds` пока служит метаданными для планирования. Оно не может принудительно остановить произвольный обработчик Python на уровне операционной системы. В дальнейшем SDK можно дополнить кооперативной отменой для обработчиков, которые явно её поддерживают.
+
+Результаты приводятся к `ModuleResult`, после чего отправляются через транспорт `ResultEnvelope`. Ошибка отдельного модуля не должна останавливать основной цикл агента.
