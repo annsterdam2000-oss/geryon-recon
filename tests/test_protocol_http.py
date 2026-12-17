@@ -1,6 +1,7 @@
 """Сквозные HTTP-проверки протокола 2.0."""
 
 import importlib
+import importlib.util
 import os
 import sys
 from pathlib import Path
@@ -15,7 +16,12 @@ if str(SERVER_DIR) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-server_module = importlib.import_module("server.server")
+server_spec = importlib.util.spec_from_file_location(
+    "geryon_server_app",
+    SERVER_DIR / "server.py",
+)
+server_module = importlib.util.module_from_spec(server_spec)
+server_spec.loader.exec_module(server_module)
 from state import BOTS, TASKS  # noqa: E402
 from routes import v2  # noqa: E402
 
