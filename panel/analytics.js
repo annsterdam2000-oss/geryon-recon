@@ -17,6 +17,117 @@
     return response;
   }
   function showError(error) { errorBox.textContent = error.message || String(error); }
+
+  function renderEntityGraph(graph) {
+    const container = $("entity-graph");
+    container.replaceChildren();
+    const nodes = (graph.nodes || []).slice(0, 40);
+    if (!nodes.length) {
+      container.textContent = "Пока нет идентификаторов для построения графа.";
+      return;
+    }
+
+    const types = [...new Set(nodes.map((node) => node.type))].sort();
+    const groups = types.map((type) => nodes.filter((node) => node.type === type));
+    const positions = new Map();
+    const columnWidth = 250;
+    const rowHeight = 88;
+    const nodeWidth = 190;
+    const nodeHeight = 56;
+    const width = Math.max(680, types.length * columnWidth + 40);
+    const maxRows = Math.max(...groups.map((items) => items.length));
+    const height = Math.max(190, maxRows * rowHeight + 54);
+    groups.forEach((items, column) => {
+      items.forEach((node, row) => {
+        positions.set(node.id, {
+          x: 20 + column * columnWidth,
+          y: 24 + row * rowHeight,
+        });
+      });
+    });
+
+    const svgNs = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNs, "svg");
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Связи между явно указанными идентификаторами");
+    const defs = document.createElementNS(svgNs, "defs");
+    const marker = document.createElementNS(svgNs, "marker");
+    marker.setAttribute("id", "entity-arrow");
+    marker.setAttribute("viewBox", "0 0 10 10");
+    marker.setAttribute("refX", "8");
+    marker.setAttribute("refY", "5");
+    marker.setAttribute("markerWidth", "6");
+    marker.setAttribute("markerHeight", "6");
+    marker.setAttribute("orient", "auto-start-reverse");
+    const arrow = document.createElementNS(svgNs, "path");
+    arrow.setAttribute("d", "M 0 0 L 10 5 L 0 10 z");
+    arrow.setAttribute("fill", "#71849a");
+    marker.appendChild(arrow);
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+
+    const visibleIds = new Set(nodes.map((node) => node.id));
+    for (const edge of (graph.edges || []).slice(0, 80)) {
+      const source = positions.get(edge.source);
+      const target = positions.get(edge.target);
+      if (!source || !target || !visibleIds.has(edge.source) || !visibleIds.has(edge.target)) continue;
+      const path = document.createElementNS(svgNs, "path");
+      const x1 = source.x + nodeWidth;
+      const y1 = source.y + nodeHeight / 2;
+      const x2 = target.x;
+      const y2 = target.y + nodeHeight / 2;
+      const bend = Math.max(36, Math.abs(x2 - x1) / 2);
+      path.setAttribute("d", `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`);
+      path.setAttribute("class", "graph-edge");
+      path.setAttribute("marker-end", "url(#entity-arrow)");
+      const title = document.createElementNS(svgNs, "title");
+      title.textContent = edge.type || "Связь";
+      path.appendChild(title);
+      svg.appendChild(path);
+    }
+
+    for (const node of nodes) {
+      const position = positions.get(node.id);
+      const group = document.createElementNS(svgNs, "g");
+      group.setAttribute("transform", `translate(${position.x} ${position.y})`);
+      const rect = document.createElementNS(svgNs, "rect");
+      rect.setAttribute("width", String(nodeWidth));
+      rect.setAttribute("height", String(nodeHeight));
+      rect.setAttribute("rx", "8");
+      rect.setAttribute("class", "graph-node");
+      group.appendChild(rect);
+
+      const typeLabel = document.createElementNS(svgNs, "text");
+      typeLabel.setAttribute("x", "10");
+      typeLabel.setAttribute("y", "19");
+      typeLabel.setAttribute("class", "graph-type");
+      typeLabel.textContent = node.type;
+      group.appendChild(typeLabel);
+
+      const valueLabel = document.createElementNS(svgNs, "text");
+      valueLabel.setAttribute("x", "10");
+      valueLabel.setAttribute("y", "40");
+      valueLabel.setAttribute("class", "graph-value");
+      const value = String(node.value || "");
+      valueLabel.textContent = value.length > 27 ? value.slice(0, 24) + "…" : value;
+      group.appendChild(valueLabel);
+
+      const title = document.createElementNS(svgNs, "title");
+      title.textContent = `${node.type}: ${value} · наблюдений: ${(node.observations || []).length}`;
+      group.appendChild(title);
+      svg.appendChild(group);
+    }
+
+    container.appendChild(svg);
+    if ((graph.node_count || 0) > nodes.length || (graph.edge_count || 0) > 80) {
+      const note = document.createElement("p");
+      note.className = "analytics-muted";
+      note.textContent = `На схеме показаны первые ${nodes.length} идентификаторов и не более 80 связей. Полный список доступен в таблицах ниже.`;
+      container.appendChild(note);
+    }
+  }
+
   async function loadOverview() {
     const response = await api("/api/v2/analytics/overview");
     const data = await response.json();
@@ -25,7 +136,8 @@
     $("partial-results").textContent = data.by_status.partial || 0;
     $("failed-results").textContent = data.by_status.failed || 0;
     const graph = data.entity_graph || { nodes: [], edges: [], node_count: 0, edge_count: 0 };
-    $("graph-summary").textContent = `Идентификаторов: ${graph.node_count} · Явных связей: ${graph.edge_count}${data.truncated ? " · граф ограничен первыми 10 000 результатами" : ""}`;
+    $("graph-summary").textContent = `Идентификаторов: ${graph.node_count} · Явных связей: ${graph.edge_count}${data.truncated ? " · граф ограничен первыми 10 000 результатов" : ""}`;
+    renderEntityGraph(graph);
     const entityBody = $("entity-body"); entityBody.replaceChildren();
     for (const node of graph.nodes) {
       const row = document.createElement("tr");
