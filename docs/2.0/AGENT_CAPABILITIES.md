@@ -1,4 +1,4 @@
-# Geryon Recon 2.0.0 — Agent capability handshake
+# Geryon Recon 2.0.0 — Объявление возможностей агента
 
 ## Совместимая регистрация
 
