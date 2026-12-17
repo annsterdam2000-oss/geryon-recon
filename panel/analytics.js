@@ -74,7 +74,7 @@
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a"); link.href = url;
-      link.download = `geryon-${task}.${format}`; link.click(); URL.revokeObjectURL(url);
+      link.download = `geryon-${task}.${format}`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1500);
     } catch (error) { showError(error); }
   }));
   Promise.all([loadOverview(), loadResults()]).catch(showError);
