@@ -14,6 +14,7 @@ SERVER_DIR = Path(__file__).resolve().parents[1] / "server"
 sys.path.insert(0, str(SERVER_DIR))
 
 from routes import v2 as protocol_routes  # noqa: E402
+from routes import agent as agent_routes  # noqa: E402
 from state import BOTS, TASKS  # noqa: E402
 from geryon_core.contracts import ResultEnvelope, TargetRef  # noqa: E402
 
@@ -243,3 +244,35 @@ def test_duplicate_result_recovers_task_state_after_prior_persist(monkeypatch):
 
     assert response == {"ok": True, "duplicate": True}
     assert TASKS["task-recovery"]["status"] == "done"
+
+
+def test_late_heartbeat_cannot_resurrect_expired_lease(monkeypatch):
+    monkeypatch.setattr(agent_routes.db, "save_task", lambda task: None)
+    monkeypatch.setattr(agent_routes, "recompute_parents", lambda: None)
+    monkeypatch.setattr(agent_routes, "bots_snapshot", lambda: [])
+    monkeypatch.setattr(agent_routes, "tasks_snapshot", lambda: [])
+
+    async def no_broadcast(_message):
+        return None
+
+    monkeypatch.setattr(agent_routes, "broadcast", no_broadcast)
+    BOTS["agent-late"] = {
+        "protocol_version": "2",
+        "last_seen": time.time(),
+        "current_task": "task-late",
+    }
+    TASKS["task-late"] = {
+        "task_id": "task-late",
+        "status": "running",
+        "bot_id": "agent-late",
+        "attempt": 1,
+        "max_attempts": 3,
+        "lease_expires_at": 1,
+    }
+
+    asyncio.run(agent_routes.heartbeat("agent-late"))
+
+    assert TASKS["task-late"]["status"] == "pending"
+    assert TASKS["task-late"]["attempt"] == 2
+    assert TASKS["task-late"]["bot_id"] is None
+    assert BOTS["agent-late"]["current_task"] is None
