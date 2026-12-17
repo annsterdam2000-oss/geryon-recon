@@ -9,6 +9,8 @@ from dotenv import load_dotenv
 
 from client import ServerClient
 from modules import MODULE_FUNCS
+from module_registry import build_agent_registry
+from geryon_core import ModuleContext, TargetRef
 
 # Загружаем .env из папки server (на уровень выше)
 dotenv_path = Path(__file__).resolve().parent.parent / "server" / ".env"
@@ -17,6 +19,8 @@ load_dotenv(dotenv_path=dotenv_path)
 # Берем URL из переменной, а если её нет — используем localhost
 SERVER = os.getenv("GERYON_SERVER_URL", "http://127.0.0.1:5555")
 HEARTBEAT_INTERVAL = 2
+
+MODULE_REGISTRY = build_agent_registry()
 
 MODULES = [
     "email",
@@ -64,12 +68,28 @@ def handle_task(client: ServerClient, task: dict):
             error = f"unsupported task type: {task_type}"
         else:
             try:
-                if task_type == "http_check":
-                    result = func(task)
+                if task.get("_v2"):
+                    envelope = task["_v2"]
+                    context = ModuleContext(
+                        task_id=task_id,
+                        agent_id=client.bot_id,
+                        target=TargetRef(**envelope["target"]),
+                        parameters=envelope.get("parameters", {}),
+                        attempt=int(envelope.get("attempt", 1)),
+                    )
+                    outcome = MODULE_REGISTRY.execute(task_type, context)
+                    status = outcome.status
+                    result = outcome.data
+                    error = "; ".join(item.get("message", "") for item in outcome.errors)
+                    if outcome.errors and status != "failed":
+                        result = {**result, "module_errors": outcome.errors}
                 else:
-                    result = func(task["target"])
-                status = "failed" if result.get("error") else "done"
-                error = result.get("error", "")
+                    if task_type == "http_check":
+                        result = func(task)
+                    else:
+                        result = func(task["target"])
+                    status = "failed" if result.get("error") else "done"
+                    error = result.get("error", "")
             except Exception as e:
                 status = "failed"
                 result = {}
