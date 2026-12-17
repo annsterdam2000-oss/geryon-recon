@@ -23,6 +23,12 @@
     #entity-graph .graph-type{fill:#9fb3c8;font-size:11px}
     #entity-graph .graph-value{fill:#f1f5f9;font-size:12px;font-weight:600}
     #entity-graph .graph-edge{fill:none;stroke:#71849a;stroke-width:1.5;opacity:.75}
+    #timeline-chart{overflow-x:auto}
+    #timeline-chart svg{display:block;width:100%;height:auto;min-width:600px}
+    #timeline-chart .timeline-axis{stroke:#52657a;stroke-width:1}
+    #timeline-chart .timeline-bar{fill:#8aa6c1}
+    #timeline-chart .timeline-label{fill:#aab8c7;font-size:10px}
+    #timeline-chart .timeline-count{fill:#f1f5f9;font-size:10px}
     @media(max-width:650px){.analytics-table{font-size:.82rem}.analytics-table th:nth-child(1),.analytics-table td:nth-child(1){display:none}}
   </style>
 </head>
@@ -40,6 +46,16 @@
     <div class="analytics-card"><span class="analytics-muted">Успешно</span><strong id="success-results">—</strong></div>
     <div class="analytics-card"><span class="analytics-muted">Частично</span><strong id="partial-results">—</strong></div>
     <div class="analytics-card"><span class="analytics-muted">Ошибки</span><strong id="failed-results">—</strong></div>
+  </section>
+  <section class="analytics-section analytics-grid">
+    <div class="analytics-card">
+      <h2>Активность по дням (UTC)</h2>
+      <div id="timeline-chart"></div>
+    </div>
+    <div class="analytics-card">
+      <h2>Результаты по модулям</h2>
+      <table class="analytics-table"><thead><tr><th>Модуль</th><th>Результатов</th></tr></thead><tbody id="module-body"></tbody></table>
+    </div>
   </section>
   <section class="analytics-section analytics-card">
     <h2>Граф наблюдаемых идентификаторов</h2>
