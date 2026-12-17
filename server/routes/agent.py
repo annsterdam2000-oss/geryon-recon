@@ -1,6 +1,7 @@
 # server/routes/agent.py
 import time
 import uuid
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -13,6 +14,9 @@ from notify import notify_task_done
 from deps import verify_token
 import db
 from uuid import NAMESPACE_URL, uuid5
+from geryon_core.contracts import AgentDescriptor
+from geryon_core.agents import supports_module
+from module_catalog import MODULE_CATALOG
 from geryon_core.legacy import legacy_result_to_envelope
 from result_store import result_store
 
@@ -30,12 +34,39 @@ async def register(req: RegisterReq):
     if req.hardware is not None:
         info["hardware"] = req.hardware
 
+    advertised_modules = list(dict.fromkeys(req.modules or ["email"]))
+    unknown_modules = []
+    for module_name in advertised_modules:
+        try:
+            MODULE_CATALOG.get(module_name)
+        except KeyError:
+            unknown_modules.append(module_name)
+    if unknown_modules:
+        raise HTTPException(status_code=422, detail={"unknown_modules": unknown_modules})
+    unadvertised_versions = sorted(set(req.module_versions) - set(advertised_modules))
+    if unadvertised_versions:
+        raise HTTPException(status_code=422, detail={"versions_for_unadvertised_modules": unadvertised_versions})
+    descriptor = AgentDescriptor(
+        agent_id=bot_id,
+        protocol_version=req.protocol_version,
+        agent_version=req.agent_version,
+        modules={
+            name: req.module_versions.get(name, "legacy-1.x")
+            for name in advertised_modules
+        },
+        capabilities=req.capabilities,
+        last_seen=datetime.now(timezone.utc),
+    )
     bot = {
         "agent_name": agent_name,
         "meepo_num": meepo_num,
         "hostname": req.hostname,
         "info": info,
-        "modules": req.modules or ["email"],
+        "modules": advertised_modules,
+        "protocol_version": descriptor.protocol_version,
+        "agent_version": descriptor.agent_version,
+        "module_versions": descriptor.modules,
+        "capabilities": descriptor.capabilities,
         "last_seen": time.time(),
         "current_task": None,
         "first_seen": time.time(),
@@ -46,7 +77,7 @@ async def register(req: RegisterReq):
 
     print(f"[+] {agent_name} registered (id: {bot_id}) modules={req.modules}")
     await broadcast({"type": "bots", "bots": bots_snapshot()})
-    return {"bot_id": bot_id, "agent_name": agent_name, "meepo_num": meepo_num}
+    return {"bot_id": bot_id, "agent_name": agent_name, "meepo_num": meepo_num, "server_protocol_version": "2", "agent_protocol_version": descriptor.protocol_version}
 
 
 @router.post("/heartbeat/{bot_id}", dependencies=[Depends(verify_token)])
@@ -69,10 +100,23 @@ async def heartbeat(bot_id: str, req: Optional[HeartbeatReq] = None):
     return {"ok": True, "task": task}
 
 
-def _find_task_for_bot(bot_id: str):
-    bot_modules = BOTS[bot_id]["modules"]
+def _agent_supports_module(bot: dict, module_name: str) -> bool:
+    try:
+        manifest = MODULE_CATALOG.get(module_name)
+    except KeyError:
+        return False
+    return supports_module(
+        bot.get("modules", []),
+        bot.get("module_versions", {}),
+        module_name,
+        manifest.version,
+    )
 
-    if "http_check" in bot_modules:
+
+def _find_task_for_bot(bot_id: str):
+    bot = BOTS[bot_id]
+
+    if _agent_supports_module(bot, "http_check"):
         for tid, t in TASKS.items():
             if t["status"] != "pending":
                 continue
@@ -97,7 +141,7 @@ def _find_task_for_bot(bot_id: str):
             continue
         if t.get("parent_id"):
             continue
-        if t["task_type"] not in bot_modules:
+        if not _agent_supports_module(bot, t["task_type"]):
             continue
         t["status"] = "running"
         t["bot_id"] = bot_id

@@ -2,15 +2,17 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from datetime import datetime, timezone
+
+from result_store import result_store
 
 from deps import verify_token
 from module_catalog import MODULE_CATALOG
 from geryon_core.analytics import build_entity_graph, compare_result_sets, summarize_results
 from geryon_core.reporting import render_csv, render_html, render_json, render_pdf
-from state import TASKS
+from state import BOTS, TASKS, bot_status
 
 router = APIRouter(prefix="/api/v2", tags=["api-v2"], dependencies=[Depends(verify_token)])
-from result_store import result_store
 
 
 def _task_ids(task_id: str) -> list[str]:
@@ -33,6 +35,30 @@ def _task_page(task_id: str, *, module=None, status=None, target=None, limit=100
         _task_ids(task_id), module=module, status=status, target=target,
         limit=limit, offset=offset,
     )
+
+
+@router.get("/agents")
+async def list_agents():
+    """Return agent protocol and module compatibility information."""
+    agents = []
+    for agent_id, bot in BOTS.items():
+        last_seen = bot.get("last_seen")
+        agents.append({
+            "agent_id": agent_id,
+            "agent_name": bot.get("agent_name", agent_id),
+            "hostname": bot.get("hostname", "unknown"),
+            "status": bot_status(bot),
+            "protocol_version": bot.get("protocol_version", "1"),
+            "agent_version": bot.get("agent_version", "1.x"),
+            "modules": bot.get("module_versions", {
+                name: "legacy-1.x" for name in bot.get("modules", [])
+            }),
+            "capabilities": bot.get("capabilities", []),
+            "current_task": bot.get("current_task"),
+            "last_seen": datetime.fromtimestamp(last_seen, timezone.utc).isoformat()
+            if isinstance(last_seen, (int, float)) else None,
+        })
+    return sorted(agents, key=lambda item: item["agent_name"].casefold())
 
 
 @router.get("/modules")

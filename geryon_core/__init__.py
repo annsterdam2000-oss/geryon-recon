@@ -1,6 +1,7 @@
 """Geryon Recon 2.0 core contracts and primitives."""
 
 from .analytics import build_entity_graph, compare_result_sets, summarize_results
+from .agents import supports_module
 from .reporting import render_csv, render_html, render_json, render_pdf
 from .contracts import (
     AgentDescriptor,
@@ -16,6 +17,7 @@ from .persistence import ResultConflictError, SQLiteResultStore
 
 __all__ = [
     "AgentDescriptor",
+    "supports_module",
     "ModuleCatalog",
     "ModuleManifest",
     "ModuleRegistrationError",
