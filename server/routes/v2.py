@@ -25,6 +25,7 @@ def _catalog() -> ModuleCatalog:
             category="composite" if name in COMPOSITE_MODULES else "module",
             description="Модуль совместимого контура Geryon Recon 1.x.",
             safety_profile="public-data-read-only",
+            enabled=name != "http_check",
         )
         for name in names
     )
