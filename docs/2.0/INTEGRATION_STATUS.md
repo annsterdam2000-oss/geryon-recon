@@ -58,3 +58,15 @@
 - Модульный интерфейс выполнения пока совместимый с 1.x; Task/Result transport отделён от него.
 
 Результат-envelope сохраняет `schema_version=1`: это версия структуры канонического результата, не версия транспортного протокола. Для транспортной версии используется отдельный `protocol_version=2` в TaskEnvelope и маршрутах API.
+
+
+## Module SDK and task lifecycle
+
+- Added `ModuleContext`, `ModuleResult` and explicit `ModuleRegistry`; existing 1.x callables are adapted through `agent/module_registry.py`.
+- Agent protocol-v2 execution now uses the registry. Module functions keep their existing signatures until migrated individually.
+- Manifest input/output schemas support a documented JSON Schema subset and are validated before/after handler execution.
+- Added explicit task transitions, lifecycle event history (bounded to the latest 200 events), operator cancellation and manual retry.
+- Added task detail/events APIs and panel controls for cancel, retry, event history and cancelled-task filtering.
+- Composite cancellation/retry operates on active or failed/cancelled child tasks and recalculates parent state.
+- Module manifests now expose input/output schema, timeout metadata, capabilities and safety profile; individual manifest endpoint is available.
+- Lifecycle and SDK behavior are covered by dedicated unit/API tests.
