@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Geryon Recon — аналитика</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .analytics-wrap{max-width:1200px;margin:2rem auto;padding:0 1rem}
+    .analytics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1rem}
+    .analytics-card{background:#151b24;border:1px solid #303b49;border-radius:12px;padding:1rem}
+    .analytics-card strong{display:block;font-size:1.8rem;margin-top:.4rem}
+    .analytics-controls{display:flex;gap:.6rem;flex-wrap:wrap;margin:1rem 0}
+    .analytics-controls input,.analytics-controls select{min-width:150px;padding:.65rem;background:#10151c;color:#eee;border:1px solid #465365;border-radius:7px}
+    .analytics-controls button,.report-link{padding:.65rem .9rem;border:1px solid #52657a;border-radius:7px;background:#263445;color:#fff;cursor:pointer;text-decoration:none}
+    .analytics-table{width:100%;border-collapse:collapse;margin-top:1rem}
+    .analytics-table th,.analytics-table td{padding:.7rem;border-bottom:1px solid #34404d;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+    .analytics-muted{color:#9ba8b7}.analytics-section{margin-top:1.5rem}
+    #analytics-error{color:#ff8d82;white-space:pre-wrap}
+    @media(max-width:650px){.analytics-table{font-size:.82rem}.analytics-table th:nth-child(1),.analytics-table td:nth-child(1){display:none}}
+  </style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><a class="brand-back" href="/panel" title="Назад к панели">←</a><span class="brand-icon">📊</span><span class="brand-name">Geryon <span class="brand-sub">Analytics</span></span></div>
+  <div class="topbar-meta"><span class="dot"></span><span>API v2</span></div>
+</header>
+<main class="analytics-wrap">
+  <h1>Аналитика результатов</h1>
+  <p class="analytics-muted">Сводка, фильтрация, сравнение запусков и экспорт отчётов.</p>
+  <div id="analytics-error" role="alert"></div>
+  <section class="analytics-grid">
+    <div class="analytics-card"><span class="analytics-muted">Всего результатов</span><strong id="total-results">—</strong></div>
+    <div class="analytics-card"><span class="analytics-muted">Успешно</span><strong id="success-results">—</strong></div>
+    <div class="analytics-card"><span class="analytics-muted">Частично</span><strong id="partial-results">—</strong></div>
+    <div class="analytics-card"><span class="analytics-muted">Ошибки</span><strong id="failed-results">—</strong></div>
+  </section>
+  <section class="analytics-section analytics-card">
+    <h2>Граф наблюдаемых идентификаторов</h2>
+    <p id="graph-summary" class="analytics-muted">Загрузка графа…</p>
+    <table class="analytics-table"><thead><tr><th>Тип</th><th>Значение</th><th>Наблюдений</th></tr></thead><tbody id="entity-body"></tbody></table>
+    <h3>Явные связи</h3>
+    <table class="analytics-table"><thead><tr><th>Связь</th><th>Источник</th><th>Цель</th></tr></thead><tbody id="relation-body"></tbody></table>
+    <p class="analytics-muted">Граф объединяет только явно размеченные идентификаторы. Совпадение строк не подтверждает личность.</p>
+  </section>
+  <section class="analytics-section analytics-card">
+    <h2>Фильтр результатов</h2>
+    <div class="analytics-controls">
+      <input id="filter-task" placeholder="Task ID">
+      <input id="filter-module" placeholder="Модуль">
+      <select id="filter-status"><option value="">Любой статус</option><option value="success">success</option><option value="partial">partial</option><option value="failed">failed</option></select>
+      <input id="filter-target" placeholder="Точная цель">
+      <button id="apply-filter">Применить</button>
+    </div>
+    <table class="analytics-table"><thead><tr><th>Время</th><th>Модуль</th><th>Статус</th><th>Цель</th><th>Результат</th></tr></thead><tbody id="results-body"></tbody></table>
+    <p id="results-meta" class="analytics-muted"></p>
+    <div class="analytics-controls" aria-label="Навигация по результатам">
+      <button id="results-prev" type="button" disabled>← Назад</button>
+      <button id="results-next" type="button" disabled>Далее →</button>
+    </div>
+  </section>
+  <section class="analytics-section analytics-card">
+    <h2>Сравнение запусков</h2>
+    <div class="analytics-controls">
+      <input id="left-task" placeholder="Task ID — слева">
+      <input id="right-task" placeholder="Task ID — справа">
+      <button id="compare-tasks">Сравнить</button>
+    </div>
+    <pre id="comparison-output" class="analytics-muted">Укажи два Task ID.</pre>
+  </section>
+  <section class="analytics-section analytics-card">
+    <h2>Экспорт отчёта</h2>
+    <div class="analytics-controls">
+      <input id="report-task" placeholder="Task ID для отчёта">
+      <button data-format="html">HTML</button><button data-format="json">JSON</button><button data-format="csv">CSV</button><button data-format="pdf">PDF</button>
+    </div>
+    <p class="analytics-muted">Отчёт формируется по сохранённым каноническим результатам задачи.</p>
+  </section>
+</main>
+<script src="/static/analytics.js"></script>
+</body>
+</html>

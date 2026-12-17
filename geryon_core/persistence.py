@@ -23,13 +23,15 @@ class SQLiteResultStore:
     """
 
     MIGRATION_ID = "0001_results"
+    INDEX_MIGRATION_ID = "0002_result_indexes"
 
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.database_path)
+        connection = sqlite3.connect(self.database_path, timeout=30)
+        connection.execute("PRAGMA busy_timeout = 30000")
         connection.row_factory = sqlite3.Row
         try:
             yield connection
@@ -37,7 +39,7 @@ class SQLiteResultStore:
             connection.close()
 
     def initialize(self) -> None:
-        """Create migration metadata and apply the initial result schema."""
+        """Create the canonical schema and apply each additive migration once."""
         with self._connection() as connection:
             with connection:
                 connection.execute("""
@@ -46,12 +48,6 @@ class SQLiteResultStore:
                         applied_at TEXT NOT NULL
                     )
                 """)
-                applied = connection.execute(
-                    "SELECT 1 FROM schema_migrations WHERE migration_id = ?",
-                    (self.MIGRATION_ID,),
-                ).fetchone()
-                if applied:
-                    return
                 connection.execute("""
                     CREATE TABLE IF NOT EXISTS results (
                         result_id TEXT PRIMARY KEY,
@@ -65,14 +61,33 @@ class SQLiteResultStore:
                         payload_json TEXT NOT NULL
                     )
                 """)
-                connection.execute("CREATE INDEX IF NOT EXISTS idx_results_task_id ON results(task_id)")
-                connection.execute("CREATE INDEX IF NOT EXISTS idx_results_module ON results(module)")
-                connection.execute("CREATE INDEX IF NOT EXISTS idx_results_created_at ON results(created_at)")
                 connection.execute(
-                    "INSERT INTO schema_migrations(migration_id, applied_at) "
+                    "INSERT OR IGNORE INTO schema_migrations(migration_id, applied_at) "
                     "VALUES (?, datetime('now'))",
                     (self.MIGRATION_ID,),
                 )
+                applied = connection.execute(
+                    "SELECT 1 FROM schema_migrations WHERE migration_id = ?",
+                    (self.INDEX_MIGRATION_ID,),
+                ).fetchone()
+                if not applied:
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_results_task_created "
+                        "ON results(task_id, created_at DESC, result_id)"
+                    )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_results_status "
+                        "ON results(status)"
+                    )
+                    connection.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_results_target "
+                        "ON results(target_value)"
+                    )
+                    connection.execute(
+                        "INSERT INTO schema_migrations(migration_id, applied_at) "
+                        "VALUES (?, datetime('now'))",
+                        (self.INDEX_MIGRATION_ID,),
+                    )
 
     def save(self, result: ResultEnvelope) -> bool:
         """Persist a result once; return False for an identical duplicate.
@@ -87,21 +102,23 @@ class SQLiteResultStore:
             result.created_at.isoformat(), payload,
         )
         with self._connection() as connection:
-            with connection:
-                existing = connection.execute(
-                    "SELECT payload_json FROM results WHERE result_id = ?",
-                    (str(result.result_id),),
-                ).fetchone()
-                if existing:
-                    if existing["payload_json"] != payload:
-                        raise ResultConflictError(f"result_id already exists with different content: {result.result_id}")
-                    return False
-                connection.execute("""
-                    INSERT INTO results (
-                        result_id, task_id, agent_id, module, status,
-                        target_type, target_value, created_at, payload_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, values)
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT payload_json FROM results WHERE result_id = ?",
+                (str(result.result_id),),
+            ).fetchone()
+            if existing:
+                if existing["payload_json"] != payload:
+                    raise ResultConflictError(f"result_id already exists with different content: {result.result_id}")
+                connection.commit()
+                return False
+            connection.execute("""
+                INSERT INTO results (
+                    result_id, task_id, agent_id, module, status,
+                    target_type, target_value, created_at, payload_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, values)
+            connection.commit()
         return True
 
     def get(self, result_id: str) -> ResultEnvelope | None:
@@ -115,9 +132,122 @@ class SQLiteResultStore:
         return ResultEnvelope.model_validate_json(row["payload_json"])
 
     def list_for_task(self, task_id: str) -> list[ResultEnvelope]:
+        return self.list_results(task_id=task_id)
+
+    def list_for_tasks(
+        self,
+        task_ids: list[str],
+        *,
+        module: str | None = None,
+        status: str | None = None,
+        target: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[ResultEnvelope]:
+        """Fetch a bounded page across several task IDs in one SQL query."""
+        if not task_ids:
+            return []
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        if offset < 0:
+            raise ValueError("offset must be non-negative")
+        unique_ids = list(dict.fromkeys(task_ids))
+        clauses = [f"task_id IN ({','.join('?' for _ in unique_ids)})"]
+        parameters: list[object] = list(unique_ids)
+        for column, value in (("module", module), ("status", status), ("target_value", target)):
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                parameters.append(value)
+        parameters.extend((limit, offset))
         with self._connection() as connection:
             rows = connection.execute(
-                "SELECT payload_json FROM results WHERE task_id = ? ORDER BY created_at, result_id",
-                (task_id,),
+                "SELECT payload_json FROM results WHERE " + " AND ".join(clauses)
+                + " ORDER BY created_at DESC, result_id LIMIT ? OFFSET ?",
+                parameters,
             ).fetchall()
         return [ResultEnvelope.model_validate_json(row["payload_json"]) for row in rows]
+
+    def count_for_tasks(
+        self,
+        task_ids: list[str],
+        *,
+        module: str | None = None,
+        status: str | None = None,
+        target: str | None = None,
+    ) -> int:
+        """Count results across several task IDs without loading their payloads."""
+        if not task_ids:
+            return 0
+        unique_ids = list(dict.fromkeys(task_ids))
+        clauses = [f"task_id IN ({','.join('?' for _ in unique_ids)})"]
+        parameters: list[object] = list(unique_ids)
+        for column, value in (("module", module), ("status", status), ("target_value", target)):
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                parameters.append(value)
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS total FROM results WHERE " + " AND ".join(clauses),
+                parameters,
+            ).fetchone()
+        return int(row["total"])
+
+    def list_results(
+        self,
+        *,
+        task_id: str | None = None,
+        module: str | None = None,
+        status: str | None = None,
+        target: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[ResultEnvelope]:
+        """Return a bounded, parameterized result page with optional filters."""
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        if offset < 0:
+            raise ValueError("offset must be non-negative")
+
+        clauses = []
+        parameters: list[object] = []
+        for column, value in (
+            ("task_id", task_id),
+            ("module", module),
+            ("status", status),
+            ("target_value", target),
+        ):
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                parameters.append(value)
+
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        parameters.extend((limit, offset))
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT payload_json FROM results"
+                + where
+                + " ORDER BY created_at DESC, result_id LIMIT ? OFFSET ?",
+                parameters,
+            ).fetchall()
+        return [ResultEnvelope.model_validate_json(row["payload_json"]) for row in rows]
+
+    def count_results(
+        self,
+        *,
+        task_id: str | None = None,
+        module: str | None = None,
+        status: str | None = None,
+        target: str | None = None,
+    ) -> int:
+        clauses = []
+        parameters: list[object] = []
+        for column, value in (("task_id", task_id), ("module", module), ("status", status), ("target_value", target)):
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                parameters.append(value)
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS total FROM results" + where, parameters
+            ).fetchone()
+        return int(row["total"])

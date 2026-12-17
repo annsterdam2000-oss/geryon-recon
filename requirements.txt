@@ -6,6 +6,7 @@ fastapi==0.115.0
 uvicorn[standard]==0.30.6
 pydantic==2.10.4
 python-dotenv==1.0.1
+reportlab>=4.2,<5.0
 
 # --- HTTP / OSINT ---
 requests==2.32.3

@@ -1,5 +1,7 @@
 """Geryon Recon 2.0 core contracts and primitives."""
 
+from .analytics import build_entity_graph, compare_result_sets, summarize_results
+from .reporting import render_csv, render_html, render_json, render_pdf
 from .contracts import (
     AgentDescriptor,
     ModuleManifest,
@@ -24,4 +26,11 @@ __all__ = [
     "ResultConflictError",
     "SQLiteResultStore",
     "legacy_result_to_envelope",
+    "build_entity_graph",
+    "compare_result_sets",
+    "summarize_results",
+    "render_csv",
+    "render_html",
+    "render_json",
+    "render_pdf",
 ]

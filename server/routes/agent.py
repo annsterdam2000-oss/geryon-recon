@@ -3,7 +3,7 @@ import time
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from models import RegisterReq, HeartbeatReq, ResultReq
 from state import (BOTS, TASKS, broadcast, bots_snapshot, tasks_snapshot,
@@ -12,6 +12,9 @@ from logic import recompute_parents
 from notify import notify_task_done
 from deps import verify_token
 import db
+from uuid import NAMESPACE_URL, uuid5
+from geryon_core.legacy import legacy_result_to_envelope
+from result_store import result_store
 
 
 router = APIRouter()
@@ -123,6 +126,25 @@ async def result(req: ResultReq):
         # Проверка, что задачу выполняет именно этот бот
         if t.get("bot_id") != req.bot_id:
             return {"ok": False, "error": "task assigned to another bot"}
+
+        stable_result_id = uuid5(NAMESPACE_URL, f"geryon-result:{req.task_id}")
+        existing_result = result_store.get(str(stable_result_id))
+        canonical = legacy_result_to_envelope(
+            task_id=req.task_id,
+            bot_id=req.bot_id,
+            task_type=t["task_type"],
+            target=str(t.get("target") or t.get("url") or "unknown"),
+            status=req.status,
+            result=req.result,
+            error=req.error,
+            module_version="legacy-1.x",
+            result_id=stable_result_id,
+            created_at=existing_result.created_at if existing_result else None,
+        )
+        try:
+            result_store.save(canonical)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail="Failed to persist canonical result") from exc
 
         t["status"] = req.status
         t["result"] = req.result

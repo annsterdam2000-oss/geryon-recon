@@ -41,7 +41,29 @@ console.log(
     "color: #5a6270; font-style: italic; font-size: 11px;"
 );
 
+// --- загрузка каталога модулей из API v2 ---
+async function loadModuleCatalog() {
+    const select = document.getElementById("task-type");
+    if (!select) return;
+    try {
+        const response = await fetch("/api/v2/modules");
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const modules = await response.json();
+        const known = new Set(Array.from(select.options, option => option.value));
+        for (const module of modules) {
+            if (known.has(module.name)) continue;
+            const option = document.createElement("option");
+            option.value = module.name;
+            option.textContent = module.name;
+            select.appendChild(option);
+        }
+    } catch (error) {
+        console.warn("[Geryon] Не удалось загрузить каталог модулей:", error);
+    }
+}
+
 // --- init ---
+await loadModuleCatalog();
 initTaskControls();
 refresh();
 setInterval(refresh, 3000);
