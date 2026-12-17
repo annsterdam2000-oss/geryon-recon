@@ -6,6 +6,9 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+from fastapi import HTTPException
+
 os.environ.setdefault("GERYON_API_TOKEN", "protocol-test-token")
 SERVER_DIR = Path(__file__).resolve().parents[1] / "server"
 sys.path.insert(0, str(SERVER_DIR))
@@ -159,3 +162,36 @@ def test_expired_lease_fails_after_maximum_attempts(monkeypatch):
     assert task["status"] == "failed"
     assert task["attempt"] == 3
     assert BOTS["agent-v2"]["current_task"] is None
+
+
+def test_result_from_previous_attempt_is_rejected(monkeypatch):
+    monkeypatch.setattr(protocol_routes, "result_store", MemoryResultStore())
+    BOTS["agent-v2"] = {
+        "protocol_version": "2",
+        "modules": ["domain"],
+        "module_versions": {"domain": "legacy-1.x"},
+        "current_task": "task-5",
+    }
+    TASKS["task-5"] = {
+        "task_id": "task-5",
+        "task_type": "domain",
+        "target": "example.org",
+        "status": "running",
+        "bot_id": "agent-v2",
+        "attempt": 2,
+        "lease_expires_at": 4_000_000_000,
+    }
+    stale_result = ResultEnvelope(
+        task_id="task-5",
+        agent_id="agent-v2",
+        module="domain",
+        module_version="legacy-1.x",
+        status="success",
+        attempt=1,
+        target=TargetRef(type="legacy", value="example.org"),
+        data={"records": []},
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(protocol_routes.submit_agent_result("agent-v2", stale_result))
+    assert exc.value.status_code == 409
