@@ -37,7 +37,7 @@ async def list_results(
         "limit": limit,
         "offset": offset,
         "count": len(items),
-        "total": result_store.count_results(task_id=task_id, module=module, status=status),
+        "total": result_store.count_results(task_id=task_id, module=module, status=status, target=target),
     }
 
 
