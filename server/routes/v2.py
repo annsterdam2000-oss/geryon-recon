@@ -190,7 +190,7 @@ async def submit_agent_result(agent_id: str, result: ResultEnvelope):
     if result.module != expected_module:
         raise HTTPException(status_code=422, detail="Result module does not match assigned task")
     expected_target = str(task.get("url") or task.get("target") or "")
-    if result.target.value != expected_target:
+    if result.target.type != "legacy" or result.target.value != expected_target:
         raise HTTPException(status_code=422, detail="Result target does not match assigned task")
     manifest = MODULE_CATALOG.get(expected_module)
     if result.module_version != manifest.version:
