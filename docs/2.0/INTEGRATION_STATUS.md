@@ -45,7 +45,7 @@
 Эти границы оставлены явными: текущая реализация не должна выдавать переходный совместимый слой за полностью завершённую распределённую платформу.
 
 
-## Task / Result Protocol v2 (draft)
+## Протокол задач и результатов v2 (черновик)
 
 Добавлен отдельный транспорт для агентов, зарегистрированных с `protocol_version=2`:
 
@@ -60,13 +60,13 @@
 Результат-envelope сохраняет `schema_version=1`: это версия структуры канонического результата, не версия транспортного протокола. Для транспортной версии используется отдельный `protocol_version=2` в TaskEnvelope и маршрутах API.
 
 
-## Module SDK and task lifecycle
+## SDK модулей и жизненный цикл задач
 
-- Added `ModuleContext`, `ModuleResult` and explicit `ModuleRegistry`; existing 1.x callables are adapted through `agent/module_registry.py`.
-- Agent protocol-v2 execution now uses the registry. Module functions keep their existing signatures until migrated individually.
-- Manifest input/output schemas support a documented JSON Schema subset and are validated before/after handler execution.
-- Added explicit task transitions, lifecycle event history (bounded to the latest 200 events), operator cancellation and manual retry.
-- Added task detail/events APIs and panel controls for cancel, retry, event history and cancelled-task filtering.
-- Composite cancellation/retry operates on active or failed/cancelled child tasks and recalculates parent state.
-- Module manifests now expose input/output schema, timeout metadata, capabilities and safety profile; individual manifest endpoint is available.
-- Lifecycle and SDK behavior are covered by dedicated unit/API tests.
+- Добавлены `ModuleContext`, `ModuleResult` и явный `ModuleRegistry`; существующие обработчики 1.x подключаются через адаптеры из `agent/module_registry.py`.
+- Агент с протоколом v2 выполняет модули через новый реестр. Сигнатуры старых функций сохраняются до их постепенного перевода на новый интерфейс.
+- Входные и выходные схемы манифестов поддерживают описанное подмножество JSON Schema и проверяются до и после вызова обработчика.
+- Добавлены явные переходы между состояниями задач и история событий с ограничением в 200 последних записей, а также отмена и ручной повторный запуск.
+- Добавлены API для просмотра задачи и её событий; в панели доступны отмена, повтор, история событий и фильтр отменённых задач.
+- Для составных задач повторно ставятся только активные к повтору дочерние задачи со статусом ошибки или отмены; завершённые подзадачи не запускаются заново.
+- Манифесты модулей содержат входную и выходную схемы, сведения о таймауте, возможностях и профиле безопасности. Добавлен маршрут получения манифеста отдельного модуля.
+- Работа SDK и жизненного цикла покрыта отдельными модульными и API-тестами.
