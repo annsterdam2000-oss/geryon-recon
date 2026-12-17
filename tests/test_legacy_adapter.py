@@ -43,3 +43,24 @@ def test_legacy_adapter_rejects_unknown_status():
             target="example.org",
             status="pending",
         )
+
+
+
+def test_legacy_adapter_preserves_supplied_result_identity_and_timestamp():
+    from datetime import datetime, timezone
+    from uuid import uuid4
+
+    result_id = uuid4()
+    timestamp = datetime(2026, 12, 17, tzinfo=timezone.utc)
+    envelope = legacy_result_to_envelope(
+        task_id="task-retry",
+        bot_id="bot-1",
+        task_type="domain",
+        target="example.org",
+        status="done",
+        result={"records": []},
+        result_id=result_id,
+        created_at=timestamp,
+    )
+    assert envelope.result_id == result_id
+    assert envelope.created_at == timestamp
