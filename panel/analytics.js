@@ -73,12 +73,27 @@
       const target = positions.get(edge.target);
       if (!source || !target || !visibleIds.has(edge.source) || !visibleIds.has(edge.target)) continue;
       const path = document.createElementNS(svgNs, "path");
-      const x1 = source.x + nodeWidth;
+      let x1, x2, control1, control2;
       const y1 = source.y + nodeHeight / 2;
-      const x2 = target.x;
       const y2 = target.y + nodeHeight / 2;
-      const bend = Math.max(36, Math.abs(x2 - x1) / 2);
-      path.setAttribute("d", `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`);
+      if (source.x < target.x) {
+        x1 = source.x + nodeWidth;
+        x2 = target.x;
+        control1 = x1 + 42;
+        control2 = x2 - 42;
+      } else if (source.x > target.x) {
+        x1 = source.x;
+        x2 = target.x + nodeWidth;
+        control1 = x1 - 42;
+        control2 = x2 + 42;
+      } else {
+        x1 = source.x + nodeWidth / 2;
+        x2 = target.x + nodeWidth / 2;
+        const side = source.y <= target.y ? 1 : -1;
+        control1 = x1 + side * 90;
+        control2 = x2 + side * 90;
+      }
+      path.setAttribute("d", `M ${x1} ${y1} C ${control1} ${y1}, ${control2} ${y2}, ${x2} ${y2}`);
       path.setAttribute("class", "graph-edge");
       path.setAttribute("marker-end", "url(#entity-arrow)");
       const title = document.createElementNS(svgNs, "title");
