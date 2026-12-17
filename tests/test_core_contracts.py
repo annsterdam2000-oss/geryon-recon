@@ -11,6 +11,7 @@ from geryon_core import (
     ModuleRegistrationError,
     ResultEnvelope,
     TargetRef,
+    TaskEnvelope,
 )
 
 
@@ -72,3 +73,57 @@ def test_catalog_matches_exact_agent_module_versions():
     assert [item.name for item in catalog.compatible_with(agent.modules)] == [
         "domain"
     ]
+
+
+def test_task_envelope_contains_versioned_lease_and_attempt_metadata():
+    from datetime import timedelta
+
+    issued = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+    task = TaskEnvelope(
+        task_id="task-2",
+        agent_id="agent-2",
+        module="domain",
+        module_version="legacy-1.x",
+        target=TargetRef(type="domain", value="example.org"),
+        issued_at=issued,
+        lease_expires_at=issued + timedelta(seconds=120),
+        attempt=2,
+        max_attempts=3,
+    )
+    payload = task.model_dump(mode="json")
+    assert payload["protocol_version"] == "2"
+    assert payload["attempt"] == 2
+    assert payload["max_attempts"] == 3
+    assert payload["target"]["value"] == "example.org"
+
+
+def test_task_envelope_rejects_expired_at_issue_time():
+    issued = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+    with pytest.raises(ValidationError):
+        TaskEnvelope(
+            task_id="task-3",
+            agent_id="agent-2",
+            module="domain",
+            module_version="legacy-1.x",
+            target=TargetRef(type="domain", value="example.org"),
+            issued_at=issued,
+            lease_expires_at=issued,
+        )
+
+
+def test_task_envelope_rejects_attempt_above_maximum():
+    from datetime import timedelta
+
+    issued = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+    with pytest.raises(ValidationError):
+        TaskEnvelope(
+            task_id="task-4",
+            agent_id="agent-2",
+            module="domain",
+            module_version="legacy-1.x",
+            target=TargetRef(type="domain", value="example.org"),
+            issued_at=issued,
+            lease_expires_at=issued + timedelta(seconds=120),
+            attempt=4,
+            max_attempts=3,
+        )
