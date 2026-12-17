@@ -49,6 +49,41 @@ class ModuleResult:
 ModuleHandler = Callable[[ModuleContext], ModuleResult | dict[str, Any]]
 
 
+def _schema_errors(value: Any, schema: dict[str, Any], path: str = "$") -> list[str]:
+    """Validate the small JSON-Schema subset used by built-in module manifests."""
+    if not schema:
+        return []
+    expected = schema.get("type")
+    type_map = {
+        "object": dict,
+        "array": list,
+        "string": str,
+        "integer": int,
+        "number": (int, float),
+        "boolean": bool,
+    }
+    if expected in type_map:
+        actual = type_map[expected]
+        if not isinstance(value, actual) or (expected == "integer" and isinstance(value, bool)):
+            return [f"{path} must be {expected}"]
+    errors: list[str] = []
+    if isinstance(value, dict):
+        for key in schema.get("required", []):
+            if key not in value:
+                errors.append(f"{path}.{key} is required")
+        for key, child_schema in schema.get("properties", {}).items():
+            if key in value:
+                errors.extend(_schema_errors(value[key], child_schema, f"{path}.{key}"))
+    elif isinstance(value, str):
+        if len(value) < schema.get("minLength", 0):
+            errors.append(f"{path} is shorter than minLength")
+        if len(value) > schema.get("maxLength", 2**31):
+            errors.append(f"{path} exceeds maxLength")
+        if "enum" in schema and value not in schema["enum"]:
+            errors.append(f"{path} is not an allowed value")
+    return errors
+
+
 class ModuleExecutionError(RuntimeError):
     """Raised when a module is unavailable or returns an invalid value."""
 
@@ -89,6 +124,13 @@ class ModuleRegistry:
                 status="failed",
                 errors=[{"code": "deadline_exceeded", "message": "Task deadline expired before execution"}],
             )
+        input_data = {"target": context.target.value, "parameters": context.parameters}
+        validation_errors = _schema_errors(input_data, manifest.input_schema)
+        if validation_errors:
+            return ModuleResult(
+                status="failed",
+                errors=[{"code": "input_validation_error", "message": message} for message in validation_errors],
+            )
         try:
             value = handler(context)
         except Exception as exc:
@@ -97,8 +139,16 @@ class ModuleRegistry:
                 errors=[{"code": "module_execution_error", "message": str(exc)[:2000]}],
             )
         if isinstance(value, ModuleResult):
+            if not isinstance(value.data, dict):
+                raise ModuleExecutionError(f"module {name} returned non-object result data")
             return value
         if isinstance(value, dict):
+            output_errors = _schema_errors(value, manifest.output_schema)
+            if output_errors:
+                return ModuleResult(
+                    status="failed",
+                    errors=[{"code": "output_validation_error", "message": message} for message in output_errors],
+                )
             error = value.get("error")
             status = "failed" if error else "success"
             return ModuleResult(
