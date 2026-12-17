@@ -13,6 +13,26 @@ const TASK_STATUS_LABELS = {
     cancelled: "Отменена",
 };
 
+const TASK_EVENT_LABELS = {
+    "task:assigned": "Задача назначена агенту",
+    "task:leased": "Задача выдана агенту",
+    "task:lease_renewed": "Аренда задачи продлена",
+    "task:lease_expired": "Срок аренды истёк",
+    "task:result_received": "Результат получен",
+    "task:cancelled": "Задача отменена",
+    "task:retry": "Задача поставлена на повтор",
+    "task:retry_requested": "Запрошен повторный запуск",
+    "task:interrupted_on_restart": "Выполнение прервано перезапуском сервера",
+    "task:aggregate_status_changed": "Изменился статус составной задачи",
+};
+
+const TASK_ACTOR_LABELS = {
+    server: "сервер",
+    scheduler: "планировщик",
+    operator: "пользователь",
+    recovery: "восстановление",
+};
+
 const taskCards = {};
 const taskResultHash = {};
 const taskLastPct = {};      // ← запоминаем последний % для плавного прогресса
@@ -293,8 +313,8 @@ async function toggleTaskEvents(card, taskId) {
             return;
         }
         container.innerHTML = events.slice().reverse().map(item =>
-            '<div class="task-event"><b>' + escapeHtml(item.event || "event") +
-            '</b><span>' + escapeHtml(item.actor || "server") +
+            '<div class="task-event"><b>' + escapeHtml(TASK_EVENT_LABELS[item.event] || item.event || "Событие") +
+            '</b><span>' + escapeHtml(TASK_ACTOR_LABELS[item.actor] || item.actor || "сервер") +
             '</span><time>' + escapeHtml(item.occurred_at || "") + '</time></div>'
         ).join("");
     } catch (error) {
