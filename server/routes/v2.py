@@ -3,37 +3,20 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
-from config import DB_PATH, SIMPLE_MODULES
+from config import DB_PATH
 from deps import verify_token
-from sites import COMPOSITE_MODULES
+from module_catalog import MODULE_CATALOG
 from geryon_core.analytics import build_entity_graph, compare_result_sets, summarize_results
-from geryon_core.contracts import ModuleManifest
 from geryon_core.persistence import SQLiteResultStore
-from geryon_core.registry import ModuleCatalog
 from geryon_core.reporting import render_csv, render_html, render_json, render_pdf
 
 router = APIRouter(prefix="/api/v2", tags=["api-v2"], dependencies=[Depends(verify_token)])
 result_store = SQLiteResultStore(DB_PATH)
 
 
-def _catalog() -> ModuleCatalog:
-    names = sorted(set(SIMPLE_MODULES) | set(COMPOSITE_MODULES) | {"http_check"})
-    return ModuleCatalog(
-        ModuleManifest(
-            name=name,
-            version="legacy-1.x",
-            category="composite" if name in COMPOSITE_MODULES else "module",
-            description="Модуль совместимого контура Geryon Recon 1.x.",
-            safety_profile="public-data-read-only",
-            enabled=name != "http_check",
-        )
-        for name in names
-    )
-
-
 @router.get("/modules")
 async def list_modules():
-    return [item.model_dump(mode="json") for item in _catalog().list(enabled_only=True)]
+    return [item.model_dump(mode="json") for item in MODULE_CATALOG.list(enabled_only=True)]
 
 
 @router.get("/results")
