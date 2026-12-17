@@ -8,6 +8,7 @@ from config import BOT_TIMEOUT, TASK_TIMEOUT, SUBTASK_TIMEOUT, TASK_MAX_RETRIES
 from state import BOTS, TASKS, broadcast, bots_snapshot, tasks_snapshot
 from sites import COMPOSITE_MODULES
 import db
+from geryon_core.task_lifecycle import record_task_event
 
 
 def _new_task(
@@ -35,6 +36,7 @@ def _new_task(
         "error": None,
     }
     task.update(extra)
+    record_task_event(task, "task:created", actor="scheduler", details={"task_type": task_type})
     return task
 
 
