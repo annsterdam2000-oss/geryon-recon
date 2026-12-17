@@ -1,186 +1,174 @@
-[![XERJ Corpus Hub contributor](https://hub.xerj.org/contributors/annsterdam2000-oss/badge.svg)](https://hub.xerj.org/contributors/annsterdam2000-oss)
+[![Участник XERJ Corpus Hub](https://hub.xerj.org/contributors/annsterdam2000-oss/badge.svg)](https://hub.xerj.org/contributors/annsterdam2000-oss)
 
 # Geryon Recon
 
-**Self-hosted distributed OSINT and reconnaissance framework.**  
-*Three bodies, one purpose.*
+**Распределённая система для сбора и обработки данных из открытых источников.**
 
-> Named after **Geryon**, the three-bodied king of Tartessos.
->
-> **Сервер. Агенты. Панель. Три тела — одна цель.**
+> Сервер. Агенты. Панель. Три тела — одна цель.
 
-Geryon Recon is a Python-based platform for collecting and organizing information from open sources. A central server distributes tasks to worker agents, stores their results in SQLite, and presents them in a browser-based control panel.
+Название проекта отсылает к Гериону — мифологическому персонажу с тремя телами. Эта идея отражена в устройстве системы: сервер управляет задачами, агенты выполняют их, а веб-панель показывает состояние и результаты работы.
 
-It is designed to be self-hosted: you run the server, agents, and panel in an environment you control. Some modules still contact external services and public data sources, so network access may be required.
+## О проекте
 
-## Project at a glance
+**Geryon Recon** — локально развёртываемая система для выполнения OSINT-задач. Сервер распределяет работу между агентами, получает результаты и сохраняет состояние задач в SQLite. Управление доступно через веб-панель.
 
-- **Server:** FastAPI task coordinator and SQLite-backed state.
-- **Agents:** Python workers that execute registered modules and report results.
-- **Panel:** lightweight browser UI built with vanilla JavaScript.
-- **Deployment:** self-hosted; one machine can run the whole stack, or agents can run on separate machines.
-- **License:** GNU AGPL-3.0. Releases before v1.3.1 were published under MIT.
+Сервер и панель можно разместить в собственной сети. При этом отдельные модули обращаются к внешним сайтам и общедоступным сервисам, поэтому для их работы обычно требуется доступ в интернет.
 
-## Architecture
+Проект предназначен для работы с общедоступной информацией и должен использоваться законно, с соблюдением правил соответствующих сайтов и прав других людей.
 
-| Component | Responsibility |
+## Основные компоненты
+
+| Каталог | Назначение |
 |---|---|
-| `server/` | FastAPI API, task orchestration, agent registry, SQLite persistence |
-| `agent/` | Worker lifecycle, module registry, task execution and result reporting |
-| `panel/` | Browser-based interface for agents and tasks |
+| `server/` | Сервер на FastAPI: принимает запросы, распределяет задачи и хранит состояние в SQLite. |
+| `agent/` | Агенты-исполнители: получают задачи, запускают модули и отправляют результаты серверу. |
+| `panel/` | Веб-интерфейс на JavaScript без дополнительных UI-фреймворков. |
 
-The server assigns tasks to agents that advertise support for the requested module. Agents execute the task and return a structured result. The panel displays the current state and collected output.
+### Как проходит выполнение задачи
 
-## Modules
+1. Пользователь создаёт задачу через веб-панель.
+2. Сервер добавляет её в очередь.
+3. Свободный агент получает задачу и запускает соответствующий модуль.
+4. Агент отправляет результат серверу.
+5. Сервер сохраняет результат, обновляет состояние задачи и передаёт изменения панели.
 
-| Module | Purpose |
+Для составных задач сервер может создавать набор подзадач. Например, задача `username` проверяет имя пользователя на нескольких публичных площадках.
+
+## Возможности и модули
+
+| Модуль | Назначение |
 |---|---|
-| `email` | Email-related DNS information and Gravatar lookup |
-| `email_reg` | Checks public registration signals for an email address using Holehe |
-| `domain` | Domain information such as WHOIS, DNS, subdomains, TLS/SSL and HTTP |
-| `domain_admin_scan` | Limited inventory of in-scope public subdomains, selected TCP ports and fixed HTTP paths |
-| `ssh_check` | Reads an SSH service banner and the SHA-256 fingerprint of the negotiated host key; does not authenticate |
-| `http_check` | HTTP endpoint inspection |
-| `username` | Checks a username across supported public websites |
-| `ip` | IP-related information such as geolocation, ASN, PTR and RIR WHOIS |
-| `phone` | Public numbering metadata such as carrier, region and line type |
-| `person` | Searches public sources using a name |
-| `telegram` | Checks public Telegram account information by username |
-| `geo` | Resolves coordinates or an address and looks up nearby places |
-| `exif` | Reads metadata embedded in an image, such as GPS, date and device information |
-| `sysinfo` | Collects local machine telemetry through LibreHardwareMonitor |
+| `email` | Получение DNS-сведений об адресе электронной почты и проверка Gravatar. |
+| `email_reg` | Проверка публичных следов регистрации адреса через Holehe. |
+| `domain` | Сбор сведений о домене: WHOIS, DNS, поддомены, SSL и HTTP. |
+| `domain_admin_scan` | Ограниченная проверка публичных поддоменов, выбранных портов и фиксированных HTTP-путей. |
+| `ssh_check` | Read-only SSH handshake: баннер сервиса и SHA-256-отпечаток согласованного host key; без аутентификации. |
+| `username` | Проверка имени пользователя на наборе публичных сайтов. Задача разбивается на подзадачи. |
+| `ip` | Получение общедоступных сведений об IP-адресе: геоданные, ASN, PTR и данные RIR WHOIS. |
+| `phone` | Определение доступных сведений о телефонном номере: оператор, регион и тип линии. |
+| `person` | Поиск упоминаний по ФИО в открытых источниках. |
+| `telegram` | Проверка публичной страницы Telegram по имени пользователя. |
+| `geo` | Поиск сведений по координатам или адресу, включая ближайшие объекты. |
+| `exif` | Чтение метаданных изображения, если они присутствуют: координат, даты и сведений об устройстве. |
 
-Module availability depends on the agent build and its installed dependencies. External services may impose rate limits, change their APIs, or become unavailable.
+Внутренний модуль `http_check` используется для HTTP-проверок, в том числе в составе задачи `username`. Он не является отдельным типом задачи для обычного запуска через панель.
 
-### New modules in the current pull request
+### Ограничения сетевых проверок
 
-The open feature pull request adds `ssh_check` and `domain_admin_scan`. These changes are not part of the stable v1.3.1 release until the pull request is reviewed, tested and merged.
+`ssh_check` выполняет только read-only SSH handshake: не пытается подбирать пароли и не проходит аутентификацию. Отпечаток относится к host key, согласованному в конкретном соединении, и не является полным перечнем ключей или алгоритмов сервера.
 
-- `ssh_check` performs a read-only SSH handshake. It does not try passwords or log in. The reported fingerprint belongs to the host key negotiated for that connection; it is not a complete inventory of every key or algorithm supported by the server.
-- `domain_admin_scan` checks a small fixed list of ports and HTTP paths. It uses HEAD requests, does not follow redirects, and does not read response bodies or file contents. An HTTP 200 response is only a candidate signal, not proof of a vulnerability or exposed secret.
+`domain_admin_scan` ограничен заданным списком портов и HTTP-путей. Для HTTP используются HEAD-запросы; перенаправления не отслеживаются, тела ответов и содержимое файлов не загружаются. Ответ HTTP 200 — лишь сигнал-кандидат, а не доказательство уязвимости или доступности конфиденциальных данных.
 
-## Security and authorized use
+Новые сетевые модули принимают только публичные цели и используют проверенные IP-адреса после DNS-разрешения. Проверка области снижает риск случайного обращения к непубличным адресам, но не заменяет разрешение владельца системы. Используй эти модули только для собственных ресурсов или с явным разрешением.
 
-Use network-inspection modules only against systems and domains that you own or are explicitly authorized to assess. You are responsible for obtaining permission and complying with applicable laws, service terms and organizational policies.
+## Мониторинг оборудования
 
-The newer inspection modules are intentionally limited:
+Агенты передают серверу базовую информацию об устройстве. Сбор расширенных сведений о CPU, GPU, памяти и накопителях выполняется модулем `sysinfo` через LibreHardwareMonitor.
 
-- Targets must resolve to public IP addresses; private, loopback, link-local and other non-public addresses are rejected.
-- The feature branch pins connections to the public IP addresses that were validated during resolution, rather than resolving the hostname again for each connection.
-- `domain_admin_scan` uses a fixed port/path list, does not authenticate, does not follow redirects and does not read response bodies.
-- `ssh_check` performs no authentication attempts.
+LibreHardwareMonitor не является обязательным условием для выполнения OSINT-задач. Если сбор аппаратных данных недоступен, агент продолжает работу и сообщает об отсутствии телеметрии.
 
-These safeguards reduce accidental exposure and keep the modules bounded; they do not replace authorization, network controls or a proper security review.
+## Установка и запуск
 
-The server uses an API token for protected operations. Configure a strong, unique token in your local `.env` file and do not commit secrets. Treat the server and panel as sensitive services: restrict network access, use trusted networks, and do not expose them publicly without an appropriate deployment security review.
+### Требования
 
-## Installation
+- Python 3.10 или новее.
+- Доступ к интернету для модулей, обращающихся к внешним сайтам и сервисам.
+- Windows, Linux или macOS — с учётом особенностей используемых модулей и зависимостей.
 
-### Requirements
+### 1. Установка зависимостей
 
-- Python 3.10 or newer
-- Git
-- Network access for modules that query external services
-- Optional: LibreHardwareMonitor for the `sysinfo` module
-
-Install the Python dependencies from the repository root:
+Выполни команду из корневой папки репозитория:
 
 ```bash
-python -m pip install -r requirements.txt
+pip install -r requirements.txt
 ```
 
-### Configure the server
+### 2. Настройка окружения
 
-Copy the example environment file to `server/.env`:
+Скопируй пример конфигурации из корня репозитория в каталог сервера.
 
-**Windows (PowerShell):**
-```powershell
-Copy-Item server/.env.example server/.env
+**Windows:**
+```bat
+copy .env.example server\\.env
 ```
 
 **Linux / macOS:**
 ```bash
-cp server/.env.example server/.env
+cp .env.example server/.env
 ```
 
-Edit `server/.env` and set at least:
+Открой файл `server/.env` и настрой переменные:
 
-- `GERYON_API_TOKEN` — a strong, unique secret used by the server and panel.
-- `GERYON_SERVER_URL` — the URL agents use to reach the server. For a single-machine setup, the default loopback address may be suitable.
-- `DISCORD_WEBHOOK_URL` — optional, if Discord notifications are configured.
+| Переменная | Назначение |
+|---|---|
+| `GERYON_API_TOKEN` | Секретный ключ для авторизации. Задай собственное случайное значение и используй его для сервера и всех агентов. |
+| `GERYON_SERVER_URL` | Адрес сервера, к которому подключаются агенты. Для запуска на одном компьютере подходит `http://127.0.0.1:5555`. |
+| `DISCORD_WEBHOOK_URL` | Необязательный адрес Discord Webhook для уведомлений. Если уведомления не нужны, оставь значение пустым. |
 
-Keep `server/.env` private. Do not paste tokens or webhook URLs into issues, logs, screenshots or public commits.
+Не публикуй файл `.env`, не добавляй его в репозиторий и не передавай API-ключ посторонним.
 
-## Run
+### 3. Запуск сервера
 
-Open separate terminals from the repository root.
-
-### 1. Start the server
+Открой отдельный терминал:
 
 ```bash
 cd server
 python server.py
 ```
 
-The development configuration may bind the server to `0.0.0.0:5555`. This makes it reachable through the machine's network interfaces; use firewall rules and a trusted network, and do not assume the service is private merely because it is self-hosted.
+По умолчанию сервер запускается на порту `5555` и слушает адрес `0.0.0.0`. Это позволяет подключаться к нему из локальной сети, но также означает, что доступ может быть открыт на других сетевых интерфейсах компьютера.
 
-### 2. Start an agent
+Не выставляй сервер напрямую в интернет. Для удалённого доступа настрой защищённое соединение, сетевые ограничения и подходящую инфраструктуру.
 
-In another terminal:
+### 4. Запуск агента
+
+Открой второй терминал:
 
 ```bash
 cd agent
 python agent.py --count 1
 ```
 
-Use `--count N` to start multiple worker threads on the same machine.
+Параметр `--count` задаёт количество запускаемых экземпляров агента в отдельных потоках. Для начала оставь значение `1`.
 
-### 3. Open the panel
+Агент читает настройки из `server/.env`, подключается к серверу и регистрируется. Для нескольких агентов можно увеличить значение параметра, учитывая доступные ресурсы компьютера.
 
-Open the panel in a browser at:
+### 5. Открытие веб-панели
+
+На компьютере, где запущен сервер, открой:
 
 ```text
 http://127.0.0.1:5555
 ```
 
-When prompted, enter the API token configured in `server/.env`.
+Доступны страницы:
 
-Useful routes:
+- `/` — перенаправление на главное меню.
+- `/menu` — главное меню.
+- `/panel` — панель управления агентами и задачами.
+- `/about` — информация о проекте.
 
-- `/menu` — main menu
-- `/panel` — agent and task management
-- `/about` — project information
+При первом обращении панель запросит API-ключ. Введи значение `GERYON_API_TOKEN` из файла `server/.env`. Панель сохраняет его в локальном хранилище браузера.
 
-For agents on another machine, set `GERYON_SERVER_URL` to an address reachable from that machine. Ensure the server port is intentionally exposed only to the required network.
+Если ключ был изменён, удали сохранённые данные сайта в настройках браузера и введи новый ключ при следующем входе.
 
-## Development and tests
+## Безопасность
 
-Run the test suite from the repository root:
+- Для авторизации API используется заголовок `X-API-Key`.
+- Запросы регистрации агентов, heartbeat и отправки результатов, а также операции создания и удаления задач защищены проверкой API-ключа.
+- Не используй общий или предсказуемый ключ. Установи собственное значение `GERYON_API_TOKEN`.
+- Не публикуй `.env`, базу данных и результаты, содержащие персональные или иные чувствительные сведения.
+- Discord Webhook — внешний сервис. Учитывай, какие сведения могут попадать в уведомления.
+- При работе в локальной сети ограничивай доступ к серверу доверенными устройствами. Обычный HTTP не шифрует передаваемые данные.
 
-```bash
-python -m pytest
-```
+## Лицензия
 
-If pytest is not installed:
+Начиная с версии **1.3.1**, проект распространяется по лицензии **GNU Affero General Public License v3.0 (AGPL-3.0)**. Предыдущие версии до 1.3.1 распространялись по лицензии MIT.
 
-```bash
-python -m pip install pytest
-```
+Полный текст лицензии находится в файле [LICENSE](LICENSE).
 
-Tests and static checks do not replace integration testing against the actual services and network environment.
+## Автор и проект
 
-## Release notes
+**RAPTURE** — [GitHub](https://github.com/annsterdam2000-oss).
 
-The latest stable release documented here is **v1.3.1**. Changes currently under review are recorded in [CHANGELOG.md](CHANGELOG.md) under `Unreleased`.
-
-See the changelog for the history of fixes and features.
-
-## License
-
-Geryon Recon is distributed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. See [LICENSE](LICENSE) for the full text.
-
-Previous releases before v1.3.1 were distributed under the MIT License.
-
-## Author
-
-**REP_DOTA 2** — [GitHub](https://github.com/annsterdam2000-oss)
+Проект также представлен в [XERJ Corpus Hub](https://hub.xerj.org/contributors/annsterdam2000-oss).
