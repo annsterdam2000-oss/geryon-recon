@@ -1,7 +1,7 @@
 """Compatibility adapters for payloads emitted by 1.x agents."""
 
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from .contracts import ResultEnvelope, ResultError, TargetRef
 
@@ -32,7 +32,7 @@ def legacy_result_to_envelope(
         errors.append(ResultError(code="legacy_error", message=error))
 
     return ResultEnvelope(
-        result_id=result_id or UUID(int=0),
+        result_id=result_id or uuid4(),
         task_id=task_id,
         agent_id=bot_id,
         module=task_type,
