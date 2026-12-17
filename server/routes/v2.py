@@ -169,15 +169,16 @@ async def submit_agent_result(agent_id: str, result: ResultEnvelope):
         raise HTTPException(status_code=403, detail="Result agent_id does not match authenticated agent")
 
     existing = result_store.get(str(result.result_id))
-    if existing is not None:
-        if existing.model_dump(mode="json") == result.model_dump(mode="json"):
-            return {"ok": True, "duplicate": True}
+    duplicate = existing is not None
+    if existing is not None and existing.model_dump(mode="json") != result.model_dump(mode="json"):
         raise HTTPException(status_code=409, detail="result_id already exists with a different payload")
 
     task = TASKS.get(result.task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Unknown task")
     if task.get("status") in ("done", "failed"):
+        if duplicate:
+            return {"ok": True, "duplicate": True}
         raise HTTPException(status_code=409, detail="Task already completed")
     if task.get("status") != "running" or task.get("bot_id") != agent_id:
         raise HTTPException(status_code=409, detail="Agent does not hold the task lease")
@@ -197,7 +198,8 @@ async def submit_agent_result(agent_id: str, result: ResultEnvelope):
         raise HTTPException(status_code=422, detail="Result module_version does not match module catalog")
 
     try:
-        result_store.save(result)
+        if not duplicate:
+            result_store.save(result)
     except ResultConflictError as exc:
         raise HTTPException(status_code=409, detail="result_id already exists with a different payload") from exc
     except Exception as exc:
@@ -215,7 +217,7 @@ async def submit_agent_result(agent_id: str, result: ResultEnvelope):
     bot["current_task"] = None
     await broadcast({"type": "bots", "bots": bots_snapshot()})
     await broadcast({"type": "tasks", "tasks": tasks_snapshot()})
-    return {"ok": True, "duplicate": False}
+    return {"ok": True, "duplicate": duplicate}
 
 
 @router.get("/tasks/{task_id}")
