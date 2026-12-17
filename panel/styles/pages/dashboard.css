@@ -78,3 +78,18 @@
   .dashboard-page .panel { padding:15px; }
   .task-title .target { white-space:normal; overflow-wrap:anywhere; }
 }
+
+/* Диалог запуска агентов, создаваемый bots.js */
+.modal-overlay { position:fixed; inset:0; z-index:1000; display:none; align-items:center; justify-content:center; padding:20px; background:rgba(0,0,0,.72); backdrop-filter:blur(8px); }
+.modal-overlay.open { display:flex; }
+.modal { width:min(100%,520px); padding:20px; border:1px solid var(--border-gold); border-radius:14px; background:var(--bg-panel); box-shadow:0 24px 80px rgba(0,0,0,.5); }
+.modal-head { display:flex; align-items:center; justify-content:space-between; gap:16px; padding-bottom:14px; border-bottom:1px solid var(--border); }
+.modal-title { color:var(--text); font-size:16px; font-weight:600; }
+.modal-close { width:32px; height:32px; border:1px solid var(--border); border-radius:8px; background:transparent; color:var(--text-dim); cursor:pointer; }
+.modal-close:hover { color:var(--dire); border-color:var(--dire); }
+.modal-body { padding-top:14px; }
+.modal-hint,.modal-note { color:var(--text-dim); font-size:12px; line-height:1.6; }
+.modal-code { display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--border); border-radius:9px; background:var(--bg-inset); }
+.modal-code code { flex:1; min-width:0; color:var(--gold-bright); font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.modal-copy { flex:0 0 auto; padding:8px 11px; border:1px solid var(--border-gold); border-radius:7px; background:rgba(200,170,110,.08); color:var(--gold-bright); cursor:pointer; font:11px var(--font-ui); }
+.modal-copy:hover { background:rgba(200,170,110,.16); }
