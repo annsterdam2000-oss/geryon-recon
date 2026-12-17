@@ -51,7 +51,7 @@
   <section class="analytics-section analytics-card">
     <h2>Фильтр результатов</h2>
     <div class="analytics-controls">
-      <input id="filter-task" placeholder="Task ID">
+      <input id="filter-task" placeholder="ID задачи">
       <input id="filter-module" placeholder="Модуль">
       <select id="filter-status"><option value="">Любой статус</option><option value="success">success</option><option value="partial">partial</option><option value="failed">failed</option></select>
       <input id="filter-target" placeholder="Точная цель">
@@ -67,8 +67,8 @@
   <section class="analytics-section analytics-card">
     <h2>Сравнение запусков</h2>
     <div class="analytics-controls">
-      <input id="left-task" placeholder="Task ID — слева">
-      <input id="right-task" placeholder="Task ID — справа">
+      <input id="left-task" placeholder="ID задачи — слева">
+      <input id="right-task" placeholder="ID задачи — справа">
       <button id="compare-tasks">Сравнить</button>
     </div>
     <pre id="comparison-output" class="analytics-muted">Укажи два Task ID.</pre>
@@ -76,7 +76,7 @@
   <section class="analytics-section analytics-card">
     <h2>Экспорт отчёта</h2>
     <div class="analytics-controls">
-      <input id="report-task" placeholder="Task ID для отчёта">
+      <input id="report-task" placeholder="ID задачи для отчёта">
       <button data-format="html">HTML</button><button data-format="json">JSON</button><button data-format="csv">CSV</button><button data-format="pdf">PDF</button>
     </div>
     <p class="analytics-muted">Отчёт формируется по сохранённым каноническим результатам задачи.</p>
