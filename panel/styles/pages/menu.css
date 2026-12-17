@@ -1,0 +1,236 @@
+/* ============================================================
+   Главный экран (меню)
+   ============================================================ */
+
+.menu-page {
+    background: var(--bg);
+    min-height: 100vh;
+    overflow: hidden;
+}
+
+.menu-screen {
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 20px;
+    text-align: center;
+}
+
+.menu-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 40px;
+}
+
+.menu-sphere {
+    width: 120px;
+    height: 120px;
+    color: var(--gold);
+    opacity: 0.75;
+    filter: drop-shadow(0 0 24px rgba(200, 170, 110, 0.25));
+    animation: menu-sphere-spin 36s linear infinite;
+    margin-bottom: 28px;
+}
+
+.menu-sphere svg {
+    width: 100%;
+    height: 100%;
+}
+
+@keyframes menu-sphere-spin {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+}
+
+.menu-title {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 42px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--text);
+    text-shadow: 0 0 30px rgba(200, 170, 110, 0.15);
+}
+
+.menu-title span {
+    color: var(--gold-bright);
+}
+
+.menu-sub {
+    margin: 8px 0 0;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-mute);
+}
+
+.menu-tag {
+    margin: 18px 0 0;
+    font-family: var(--font-ui);
+    font-size: 15px;
+    font-style: italic;
+    color: var(--gold);
+    opacity: 0.85;
+}
+
+.menu-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-width: 260px;
+    margin-bottom: 60px;
+}
+
+.menu-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 20px;
+    background: var(--bg-elev);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-decoration: none !important;
+    cursor: pointer;
+    transition: color .15s, border-color .15s, background .15s, transform .05s;
+}
+
+.menu-btn:hover {
+    color: var(--gold-bright);
+    border-color: var(--border-gold);
+    background: #181d26;
+    text-decoration: none !important;
+}
+
+.menu-btn:active { transform: translateY(1px); }
+
+.menu-btn-primary {
+    background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+    color: #1a1408;
+    border: none;
+    box-shadow: 0 2px 0 #8a744a;
+}
+
+.menu-btn-primary:hover {
+    color: #1a1408;
+    filter: brightness(1.08);
+    background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+    border: none;
+}
+
+.menu-btn-ghost {
+    background: transparent;
+    border-color: var(--border-soft);
+    color: var(--text-mute);
+    font-family: var(--font-mono);
+    font-size: 12px;
+}
+
+.menu-btn-ghost:hover {
+    color: var(--gold);
+    border-color: var(--border-gold);
+}
+
+.menu-footer {
+    position: absolute;
+    bottom: 20px;
+    left: 28px;
+    right: 28px;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-mute);
+    opacity: 0.7;
+}
+
+.menu-meta { letter-spacing: 0.04em; }
+
+
+/* ============================================================
+   ☄ Пакет I: сфера-сетка GTA Online "Судный день"
+   Стоит на месте. Движение — только импульсы внутри.
+   ============================================================ */
+
+.menu-sphere {
+    width: 180px;
+    height: 180px;
+    color: var(--gold);
+    opacity: 0.85;
+    filter:
+        drop-shadow(0 0 24px rgba(200, 170, 110, 0.25))
+        drop-shadow(0 0 60px rgba(200, 170, 110, 0.10));
+    animation: sphere-breathe 5s ease-in-out infinite;
+    margin-bottom: 28px;
+    will-change: filter, opacity;
+}
+
+.menu-sphere svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+@media (max-width: 640px) {
+    .menu-sphere {
+        width: 130px;
+        height: 130px;
+        margin-bottom: 20px;
+    }
+}
+
+
+
+/* Главное меню Geryon 2.0 */
+.menu-page { min-height:100vh; overflow-x:hidden; overflow-y:auto; }
+.menu-shell { position:relative; z-index:1; min-height:100vh; display:flex; flex-direction:column; max-width:1440px; margin:0 auto; padding:26px clamp(18px,4vw,56px) 24px; }
+.menu-topbar { display:flex; align-items:center; justify-content:space-between; gap:20px; padding-bottom:22px; border-bottom:1px solid var(--border); }
+.menu-brand { display:flex; align-items:center; gap:12px; color:var(--text); text-decoration:none; }
+.menu-brand:hover { text-decoration:none; }
+.menu-brand-mark { width:38px; height:38px; display:grid; place-items:center; border:1px solid var(--border-gold); border-radius:11px; background:linear-gradient(145deg,#20232a,#11151b); color:var(--gold-bright); font-size:20px; }
+.menu-brand-name { font-weight:700; letter-spacing:.02em; }
+.menu-brand-name span { color:var(--gold); }
+.menu-top-meta { color:var(--text-mute); font:11px var(--font-mono); letter-spacing:.08em; text-transform:uppercase; }
+.menu-main { flex:1; display:grid; grid-template-columns:minmax(0,1.15fr) minmax(310px,.85fr); align-items:center; gap:clamp(28px,6vw,90px); padding:clamp(42px,8vh,90px) 0; }
+.menu-hero { align-items:flex-start; text-align:left; margin:0; }
+.logo-geryon { width:100px; height:100px; display:grid; place-items:center; margin-bottom:28px; color:var(--gold); border:1px solid var(--border-gold); border-radius:24px; background:radial-gradient(circle at 50% 40%,rgba(200,170,110,.13),transparent 70%),#12161d; box-shadow:0 0 55px rgba(200,170,110,.08),inset 0 1px 0 rgba(255,255,255,.04); }
+.logo-geryon svg { width:68px; height:68px; filter:drop-shadow(0 0 12px rgba(200,170,110,.28)); }
+.menu-title { font-size:clamp(42px,6vw,70px); line-height:1.02; letter-spacing:-.045em; }
+.menu-sub { margin-top:14px; font-size:11px; letter-spacing:.16em; }
+.menu-tag { margin-top:24px; max-width:440px; font-size:16px; font-style:normal; line-height:1.7; color:var(--text-dim); }
+.menu-tag strong { color:var(--gold-bright); font-weight:600; }
+.menu-actions { width:100%; max-width:none; margin:0; display:grid; gap:10px; }
+.menu-card { display:flex; align-items:center; gap:15px; min-height:82px; padding:16px 18px; border:1px solid var(--border); border-radius:12px; background:linear-gradient(145deg,rgba(23,28,36,.94),rgba(17,21,28,.94)); color:var(--text); transition:transform .16s,border-color .16s,background .16s,box-shadow .16s; }
+.menu-card:hover { transform:translateY(-2px); border-color:var(--border-gold); background:#191e27; color:var(--text); text-decoration:none; box-shadow:0 12px 30px rgba(0,0,0,.2); }
+.menu-card-primary { border-color:#c8aa6e66; background:linear-gradient(110deg,rgba(200,170,110,.17),rgba(200,170,110,.045)); }
+.menu-card-icon { flex:0 0 42px; width:42px; height:42px; display:grid; place-items:center; border-radius:10px; background:rgba(200,170,110,.09); border:1px solid var(--border-gold); color:var(--gold-bright); font-size:18px; }
+.menu-card-copy { min-width:0; flex:1; }
+.menu-card-copy strong { display:block; font-size:14px; font-weight:600; }
+.menu-card-copy small { display:block; margin-top:4px; color:var(--text-mute); font-size:11px; line-height:1.45; }
+.menu-card-arrow { color:var(--text-mute); font:16px var(--font-mono); }
+.menu-bottom { display:flex; justify-content:space-between; gap:14px; padding-top:18px; border-top:1px solid var(--border-soft); color:var(--text-mute); font:10px var(--font-mono); letter-spacing:.04em; }
+@media (max-width:760px) {
+ .menu-shell { padding:18px 16px 16px; }
+ .menu-topbar { padding-bottom:15px; }
+ .menu-top-meta { font-size:9px; }
+ .menu-main { grid-template-columns:1fr; gap:28px; padding:44px 0 38px; }
+ .menu-hero { align-items:center; text-align:center; }
+ .logo-geryon { width:82px; height:82px; margin-bottom:20px; border-radius:20px; }
+ .logo-geryon svg { width:56px; height:56px; }
+ .menu-title { font-size:42px; }
+ .menu-tag { margin-top:16px; font-size:14px; }
+ .menu-actions { max-width:520px; margin:0 auto; }
+ .menu-card { min-height:72px; }
+ .menu-bottom { flex-direction:column; align-items:center; text-align:center; }
+}
