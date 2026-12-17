@@ -19,6 +19,25 @@
     $("success-results").textContent = data.by_status.success || 0;
     $("partial-results").textContent = data.by_status.partial || 0;
     $("failed-results").textContent = data.by_status.failed || 0;
+    const graph = data.entity_graph || { nodes: [], edges: [], node_count: 0, edge_count: 0 };
+    $("graph-summary").textContent = `Идентификаторов: ${graph.node_count} · Явных связей: ${graph.edge_count}`;
+    const entityBody = $("entity-body"); entityBody.replaceChildren();
+    for (const node of graph.nodes) {
+      const row = document.createElement("tr");
+      for (const value of [node.type, node.value, node.observations.length]) {
+        const cell = document.createElement("td"); cell.textContent = value; row.appendChild(cell);
+      }
+      entityBody.appendChild(row);
+    }
+    const relationBody = $("relation-body"); relationBody.replaceChildren();
+    const nodeLabels = new Map(graph.nodes.map(node => [node.id, `${node.type}: ${node.value}`]));
+    for (const edge of graph.edges) {
+      const row = document.createElement("tr");
+      for (const value of [edge.type, nodeLabels.get(edge.source) || edge.source, nodeLabels.get(edge.target) || edge.target]) {
+        const cell = document.createElement("td"); cell.textContent = value; row.appendChild(cell);
+      }
+      relationBody.appendChild(row);
+    }
   }
   async function loadResults() {
     const params = new URLSearchParams({ limit: "100", offset: "0" });
