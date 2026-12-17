@@ -458,7 +458,8 @@ code, pre { font-family: var(--font-mono); }
 }
 
 .task-side .rm,
-.task-side .exp {
+.task-side .exp,
+.task-side .life {
     background: transparent;
     color: var(--text-mute);
     border: 1px solid var(--border-soft);
@@ -470,6 +471,23 @@ code, pre { font-family: var(--font-mono); }
     line-height: 1;
     transition: color .15s, border-color .15s, background .15s;
 }
+
+.task-side .life {
+    background: transparent;
+    color: var(--text-mute);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--r-sm);
+    cursor: pointer;
+    padding: 3px 7px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    line-height: 1;
+}
+.task-side .life:hover {
+    color: var(--gold);
+    border-color: var(--border-gold);
+}
+.task-side .life[hidden] { display: none; }
 
 .task-side .exp {
     display: inline-flex;
