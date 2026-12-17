@@ -107,7 +107,7 @@ class ServerClient:
             "schema_version": "1",
             "result_id": str(uuid.uuid5(
                 uuid.NAMESPACE_URL,
-                f"geryon-v2-result:{envelope['task_id']}:{self.bot_id}",
+                f"geryon-v2-result:{envelope['task_id']}:{self.bot_id}:{envelope['attempt']}",
             )),
             "task_id": envelope["task_id"],
             "agent_id": self.bot_id,
@@ -115,6 +115,7 @@ class ServerClient:
             "module_version": envelope["module_version"],
             "status": canonical_status,
             "created_at": datetime.now(timezone.utc).isoformat(),
+            "attempt": envelope["attempt"],
             "target": envelope["target"],
             "data": result or {},
             "sources": [],
