@@ -1,3 +1,4 @@
+import csv
 from datetime import datetime, timezone
 from pathlib import Path
 import pytest
@@ -92,3 +93,10 @@ def test_pdf_report_produces_valid_pdf_when_unicode_font_is_available():
         pytest.skip("No supported system Unicode font is installed")
     pdf = render_pdf([result()])
     assert pdf.startswith(b"%PDF-")
+
+
+
+def test_csv_export_neutralizes_formula_like_target_values():
+    item = result("=HYPERLINK(\"https://example.org\",\"click\")")
+    rows = list(csv.reader(render_csv([item]).splitlines()))
+    assert rows[1][6].startswith("'=")
