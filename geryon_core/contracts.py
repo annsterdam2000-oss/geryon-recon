@@ -4,6 +4,7 @@ These models are additive: the 1.x API and agent payloads remain unchanged.
 """
 
 from datetime import datetime, timezone
+import re
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -79,9 +80,26 @@ class AgentDescriptor(ContractModel):
     agent_id: str = Field(min_length=1, max_length=128)
     protocol_version: str = Field(default="2", min_length=1, max_length=16)
     agent_version: str = Field(default="0.0.0", min_length=1, max_length=32)
-    modules: dict[str, str] = Field(default_factory=dict)
-    capabilities: list[str] = Field(default_factory=list)
+    modules: dict[str, str] = Field(default_factory=dict, max_length=128)
+    capabilities: list[str] = Field(default_factory=list, max_length=64)
     last_seen: datetime | None = None
+
+    @field_validator("modules")
+    @classmethod
+    def validate_module_versions(cls, value: dict[str, str]) -> dict[str, str]:
+        for name, version in value.items():
+            if not re.fullmatch(r"[a-z][a-z0-9_]{1,95}", name):
+                raise ValueError(f"invalid module name: {name}")
+            if not version or len(version) > 32:
+                raise ValueError(f"invalid version for module: {name}")
+        return value
+
+    @field_validator("capabilities")
+    @classmethod
+    def validate_capabilities(cls, value: list[str]) -> list[str]:
+        if any(not item or len(item) > 64 for item in value):
+            raise ValueError("capabilities must be non-empty strings of at most 64 characters")
+        return value
 
     @field_validator("last_seen")
     @classmethod
