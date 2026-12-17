@@ -52,7 +52,7 @@ The server verifies:
 - the lease has not expired;
 - module, target and module version match the assigned task and server catalog.
 
-A result with a stable `result_id` and identical content is accepted as an idempotent duplicate. Reusing an ID with different content returns HTTP 409. The agent client derives a deterministic result ID from task and agent identity and retries the same payload.
+A result with a stable `result_id` and identical content is accepted as an idempotent duplicate. Reusing an ID with different content returns HTTP 409. The agent client derives a deterministic result ID from task, agent and attempt identity and retries the same payload. The result envelope carries the attempt number; the server rejects results from earlier leases. After a server restart, interrupted v2 tasks are recovered with an incremented attempt (or marked failed when the retry limit is reached).
 
 Successful and partial results map to the legacy task state `done`; failed results map to `failed`. The canonical envelope is stored before the legacy task snapshot is updated, preserving compatibility with the existing panel and task history.
 
