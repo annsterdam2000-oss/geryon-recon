@@ -10,6 +10,7 @@ from .contracts import (
     ResultError,
     ResultSource,
     TargetRef,
+    TaskEnvelope,
 )
 from .registry import ModuleCatalog, ModuleRegistrationError
 from .legacy import legacy_result_to_envelope
@@ -25,6 +26,7 @@ __all__ = [
     "ResultError",
     "ResultSource",
     "TargetRef",
+    "TaskEnvelope",
     "ResultConflictError",
     "SQLiteResultStore",
     "legacy_result_to_envelope",
