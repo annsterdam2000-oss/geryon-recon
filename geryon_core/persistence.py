@@ -162,10 +162,11 @@ class SQLiteResultStore:
         task_id: str | None = None,
         module: str | None = None,
         status: str | None = None,
+        target: str | None = None,
     ) -> int:
         clauses = []
         parameters: list[object] = []
-        for column, value in (("task_id", task_id), ("module", module), ("status", status)):
+        for column, value in (("task_id", task_id), ("module", module), ("status", status), ("target_value", target)):
             if value is not None:
                 clauses.append(f"{column} = ?")
                 parameters.append(value)
