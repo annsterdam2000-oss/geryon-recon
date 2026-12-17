@@ -36,6 +36,14 @@
     <div class="analytics-card"><span class="analytics-muted">Ошибки</span><strong id="failed-results">—</strong></div>
   </section>
   <section class="analytics-section analytics-card">
+    <h2>Граф наблюдаемых идентификаторов</h2>
+    <p id="graph-summary" class="analytics-muted">Загрузка графа…</p>
+    <table class="analytics-table"><thead><tr><th>Тип</th><th>Значение</th><th>Наблюдений</th></tr></thead><tbody id="entity-body"></tbody></table>
+    <h3>Явные связи</h3>
+    <table class="analytics-table"><thead><tr><th>Связь</th><th>Источник</th><th>Цель</th></tr></thead><tbody id="relation-body"></tbody></table>
+    <p class="analytics-muted">Граф объединяет только явно размеченные идентификаторы. Совпадение строк не подтверждает личность.</p>
+  </section>
+  <section class="analytics-section analytics-card">
     <h2>Фильтр результатов</h2>
     <div class="analytics-controls">
       <input id="filter-task" placeholder="Task ID">
