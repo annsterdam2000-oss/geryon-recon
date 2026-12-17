@@ -10,6 +10,21 @@ from typing import Iterable
 from .contracts import ResultEnvelope
 
 
+def _normalized_identifier(entity_type: str, value: str) -> str:
+    """Normalize only identifier classes with well-defined case-insensitivity."""
+    kind = entity_type.strip().casefold()
+    text = value.strip()
+    if kind in {"domain", "hostname", "host", "fqdn"}:
+        return text.rstrip(".").casefold()
+    if kind == "email" and "@" in text:
+        local, domain = text.rsplit("@", 1)
+        return f"{local}@{domain.casefold()}"
+    # Usernames, keys, phone strings and unknown identifier types remain exact.
+    return text
+
+
+
+
 def summarize_results(results: Iterable[ResultEnvelope]) -> dict:
     items = list(results)
     by_module = Counter(item.module for item in items)
@@ -43,7 +58,7 @@ def compare_result_sets(
     right_items = list(right)
 
     def keys(items):
-        return {(item.target.type.casefold(), item.target.value.strip().casefold(), item.module) for item in items}
+        return {(item.target.type.casefold(), _normalized_identifier(item.target.type, item.target.value), item.module) for item in items}
 
     left_keys = keys(left_items)
     right_keys = keys(right_items)
@@ -79,7 +94,7 @@ def build_entity_graph(results: Iterable[ResultEnvelope]) -> dict:
 
     def add_entity(entity_type: str, value: str, result: ResultEnvelope) -> str:
         normalized_type = entity_type.strip().casefold()
-        normalized_value = value.strip().casefold()
+        normalized_value = _normalized_identifier(normalized_type, value)
         if not normalized_type or not normalized_value:
             return ""
         identity_key = f"{normalized_type}\\0{normalized_value}"
@@ -128,12 +143,14 @@ def build_entity_graph(results: Iterable[ResultEnvelope]) -> dict:
                     target.get("type"), target.get("value"),
                 )):
                     continue
-                source_key = f"{source['type'].strip().casefold()}\\0{source['value'].strip().casefold()}"
-                target_key = f"{target['type'].strip().casefold()}\\0{target['value'].strip().casefold()}"
+                source_type = source['type'].strip().casefold()
+                source_key = f"{source_type}\\0{_normalized_identifier(source_type, source['value'])}"
+                target_type = target['type'].strip().casefold()
+                target_key = f"{target_type}\\0{_normalized_identifier(target_type, target['value'])}"
                 pending_relations.append((source_key, target_key, relation_type.strip(), str(result.result_id)))
 
     key_to_id = {
-        f"{node['type']}\\0{node['value'].casefold()}": node_id
+        f"{node['type']}\\0{_normalized_identifier(node['type'], node['value'])}": node_id
         for node_id, node in nodes.items()
     }
     edge_map: dict[tuple[str, str, str], dict] = {}
