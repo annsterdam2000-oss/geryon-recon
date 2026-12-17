@@ -115,9 +115,63 @@ class SQLiteResultStore:
         return ResultEnvelope.model_validate_json(row["payload_json"])
 
     def list_for_task(self, task_id: str) -> list[ResultEnvelope]:
+        return self.list_results(task_id=task_id)
+
+    def list_results(
+        self,
+        *,
+        task_id: str | None = None,
+        module: str | None = None,
+        status: str | None = None,
+        target: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[ResultEnvelope]:
+        """Return a bounded, parameterized result page with optional filters."""
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        if offset < 0:
+            raise ValueError("offset must be non-negative")
+
+        clauses = []
+        parameters: list[object] = []
+        for column, value in (
+            ("task_id", task_id),
+            ("module", module),
+            ("status", status),
+            ("target_value", target),
+        ):
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                parameters.append(value)
+
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        parameters.extend((limit, offset))
         with self._connection() as connection:
             rows = connection.execute(
-                "SELECT payload_json FROM results WHERE task_id = ? ORDER BY created_at, result_id",
-                (task_id,),
+                "SELECT payload_json FROM results"
+                + where
+                + " ORDER BY created_at DESC, result_id LIMIT ? OFFSET ?",
+                parameters,
             ).fetchall()
         return [ResultEnvelope.model_validate_json(row["payload_json"]) for row in rows]
+
+    def count_results(
+        self,
+        *,
+        task_id: str | None = None,
+        module: str | None = None,
+        status: str | None = None,
+    ) -> int:
+        clauses = []
+        parameters: list[object] = []
+        for column, value in (("task_id", task_id), ("module", module), ("status", status)):
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                parameters.append(value)
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS total FROM results" + where, parameters
+            ).fetchone()
+        return int(row["total"])
