@@ -134,8 +134,12 @@ def test_graph_normalizes_domain_case_but_preserves_email_local_part():
 
 
 def test_comparison_does_not_merge_case_sensitive_usernames():
-    left = [result("Rapture", module="username")]
-    right = [result("rapture", module="username")]
+    left_item = result("Rapture", module="username")
+    right_item = result("rapture", module="username")
+    left_item.target.type = "username"
+    right_item.target.type = "username"
+    left = [left_item]
+    right = [right_item]
     comparison = compare_result_sets(left, right)
     assert comparison["added_count"] == 1
     assert comparison["removed_count"] == 1
