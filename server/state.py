@@ -114,13 +114,32 @@ def load_from_db():
             if tid not in parent["subtasks"]:
                 parent["subtasks"].append(tid)
 
-    # Сбрасываем статус "running" у задач — они были прерваны
+    # Восстанавливаем прерванные задачи. Для v2 увеличиваем attempt,
+    # чтобы результат старого запуска не мог завершить новую аренду.
     for tid, t in TASKS.items():
-        if t.get("status") == "running":
+        if t.get("status") != "running":
+            continue
+        if t.get("protocol_version") == "2":
+            attempt = int(t.get("attempt", 1))
+            maximum = int(t.get("max_attempts", 3))
+            if attempt >= maximum:
+                t["status"] = "failed"
+                t["error"] = "server restarted during task; maximum attempts reached"
+                t["finished_at"] = time.time()
+            else:
+                t["status"] = "pending"
+                t["attempt"] = attempt + 1
+        else:
             t["status"] = "pending"
-            t["bot_id"] = None
-            t["started_at"] = None
-            db.save_task(t)
+        t["bot_id"] = None
+        t["started_at"] = None
+        t["lease_expires_at"] = None
+        t["lease_issued_at"] = None
+        db.save_task(t)
+
+    # Recalculate composite parents after interrupted child tasks were restored.
+    from logic import recompute_parents
+    recompute_parents()
 
     print(f"[+] loaded {len(BOTS)} bots, {len(TASKS)} tasks from DB")
 
