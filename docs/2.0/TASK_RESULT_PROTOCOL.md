@@ -1,22 +1,22 @@
-# Geryon Recon 2.0 — Task / Result Protocol v2
+# Geryon Recon 2.0 — Протокол задач и результатов v2
 
-## Overview
+## Общие сведения
 
-Protocol v2 is additive. Agents registered with `protocol_version=2` use leased task polling and canonical result submission. Agents registered as protocol 1 continue to receive tasks through the legacy heartbeat response and submit through `POST /result`.
+Протокол v2 добавляется поверх существующего протокола. Агенты, зарегистрированные с `protocol_version=2`, получают задачи через аренду и отправляют канонические результаты. Агенты с протоколом 1 продолжают получать задачи через прежний ответ heartbeat и отправлять результаты через `POST /result`.
 
-All routes below use the existing `X-API-Key` authentication.
+Все описанные ниже маршруты используют существующую аутентификацию через заголовок `X-API-Key`.
 
-## Task polling
+## Получение задач
 
 `POST /api/v2/agents/{agent_id}/tasks/next`
 
-The server returns either:
+Сервер может вернуть пустой ответ с задачей:
 
 ```json
 {"task": null}
 ```
 
-or a `TaskEnvelope`:
+Либо объект `TaskEnvelope`:
 
 ```json
 {
@@ -36,41 +36,45 @@ or a `TaskEnvelope`:
 }
 ```
 
-The lease is 120 seconds. A repeated poll by the same agent while it owns a running task returns that assignment again and renews the lease. The agent's heartbeat also renews its active lease. This allows recovery from a lost task-poll response without assigning a second task.
+Срок аренды составляет 120 секунд. Если агент повторно запрашивает задачу, которую уже выполняет, сервер возвращает то же назначение и продлевает аренду. Heartbeat агента также продлевает активную аренду. Это позволяет восстановиться после потери ответа на запрос задачи, не назначая агенту вторую задачу.
 
-If a lease expires, the next poll requeues the task and increments its attempt. After three expired attempts the task is marked failed. Composite parent status is recalculated after an expiry.
+После истечения аренды следующий запрос возвращает задачу в очередь и увеличивает номер попытки. После трёх истёкших аренд задача получает статус ошибки. После истечения аренды сервер пересчитывает состояние родительской составной задачи.
 
-## Result submission
+## Отправка результатов
 
 `POST /api/v2/agents/{agent_id}/results`
 
-The body is the canonical `ResultEnvelope`. The transport route is protocol v2; `schema_version=1` identifies the current stable result-envelope schema and is intentionally independent of the transport protocol version.
+Тело запроса — канонический объект `ResultEnvelope`. Маршрут относится к транспортному протоколу v2, а `schema_version=1` обозначает текущую версию структуры канонического результата. Эти версии намеренно независимы друг от друга.
 
-The server verifies:
-- the registered agent and envelope `agent_id` match;
-- the agent currently owns the running task lease;
-- the lease has not expired;
-- module, target and module version match the assigned task and server catalog.
+Сервер проверяет:
 
-A result with a stable `result_id` and identical content is accepted as an idempotent duplicate. Reusing an ID with different content returns HTTP 409. The agent client derives a deterministic result ID from task, agent and attempt identity and retries the same payload. The result envelope carries the attempt number; the server rejects results from earlier leases. After a server restart, interrupted v2 tasks are recovered with an incremented attempt (or marked failed when the retry limit is reached).
+- совпадают ли зарегистрированный агент и `agent_id` в конверте результата;
+- принадлежит ли агенту выполняемая задача и её действующая аренда;
+- не истёк ли срок аренды;
+- совпадают ли модуль, цель и версия модуля с назначенной задачей и серверным каталогом.
 
-Successful and partial results map to the legacy task state `done`; failed results map to `failed`. The canonical envelope is stored before the legacy task snapshot is updated, preserving compatibility with the existing panel and task history.
+Результат со стабильным `result_id` и неизменным содержимым принимается как повторная идемпотентная отправка. Повторное использование того же ID с другим содержимым приводит к HTTP 409. Клиент агента формирует детерминированный ID из идентификаторов задачи, агента и попытки и при сетевых повторах отправляет тот же payload.
 
-## Agent behavior
+Конверт результата содержит номер попытки. Сервер отклоняет результаты предыдущих аренд. После перезапуска сервера прерванные задачи v2 восстанавливаются с увеличенным номером попытки либо получают статус ошибки, если лимит попыток уже исчерпан.
 
-Protocol-v2 agents:
-1. register with protocol version and module-version metadata;
-2. heartbeat for liveness and lease renewal;
-3. poll the versioned task endpoint;
-4. adapt the envelope to the existing module function interface;
-5. upload a canonical result envelope.
+Успешные и частичные результаты переводят legacy-задачу в состояние `done`, неуспешные — в `failed`. Канонический конверт сохраняется до обновления старого снимка задачи. Это сохраняет совместимость с существующей панелью и историей задач.
 
-The module execution interface itself is unchanged in this step. This is a transport and lifecycle migration, not yet a dynamic plugin SDK.
+## Поведение агента
 
-## Compatibility and operational boundaries
+Агент с протоколом v2:
 
-- Protocol-1 registration, heartbeat task delivery and `/result` remain available.
-- Protocol-2 heartbeat does not assign legacy task payloads.
-- Task creation and panel management remain on the existing routes.
-- Task lease state is stored in the existing task JSON record; no destructive database migration is required.
-- The API still uses the project's shared API key. Agent capability declarations are compatibility metadata, not cryptographic attestation or per-agent authentication.
+1. регистрируется, передавая версию протокола и версии установленных модулей;
+2. отправляет heartbeat для контроля доступности и продления аренды;
+3. запрашивает задачу через версионированный маршрут;
+4. преобразует конверт задачи в прежний интерфейс функции модуля;
+5. отправляет канонический конверт результата.
+
+Интерфейс выполнения самих модулей на этом этапе остаётся совместимым с 1.x. Это миграция транспорта и жизненного цикла задач, а не динамическая загрузка плагинов.
+
+## Совместимость и эксплуатационные ограничения
+
+- Регистрация, heartbeat и отправка результатов через `/result` для протокола 1 продолжают работать.
+- Heartbeat агента v2 не выдаёт ему задачи в старом формате.
+- Создание задач и управление ими через панель пока используют существующие маршруты.
+- Состояние аренды хранится в существующей JSON-записи задачи; разрушительная миграция базы данных не требуется.
+- API пока использует общий ключ проекта. Объявленные агентом возможности служат метаданными совместимости, а не криптографическим подтверждением или отдельной аутентификацией агента.
