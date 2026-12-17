@@ -96,8 +96,8 @@ class ServerClient:
         if not self.bot_id:
             raise RuntimeError("Agent is not registered")
         envelope = task["_v2"]
-        errors = []
-        if error:
+        errors = list(task.get("_module_errors") or [])
+        if error and not errors:
             errors.append({
                 "code": "module_execution_error",
                 "message": str(error)[:2000],
@@ -120,7 +120,7 @@ class ServerClient:
             "data": result or {},
             "sources": [],
             "errors": errors,
-            "warnings": [],
+            "warnings": list(task.get("_module_warnings") or []),
         }
         for attempt in range(5):
             try:
