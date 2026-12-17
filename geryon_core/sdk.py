@@ -138,6 +138,14 @@ class ModuleRegistry:
                 status="failed",
                 errors=[{"code": "module_execution_error", "message": str(exc)[:2000]}],
             )
+        if not isinstance(value, (ModuleResult, dict)):
+            return ModuleResult(
+                status="failed",
+                errors=[{
+                    "code": "output_validation_error",
+                    "message": f"module {name} returned {type(value).__name__}; expected object",
+                }],
+            )
         if isinstance(value, ModuleResult):
             if not isinstance(value.data, dict):
                 raise ModuleExecutionError(f"module {name} returned non-object result data")
