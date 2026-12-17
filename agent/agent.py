@@ -9,6 +9,8 @@ from dotenv import load_dotenv
 
 from client import ServerClient
 from modules import MODULE_FUNCS
+from module_registry import build_agent_registry
+from geryon_core import ModuleContext, TargetRef
 
 # Загружаем .env из папки server (на уровень выше)
 dotenv_path = Path(__file__).resolve().parent.parent / "server" / ".env"
@@ -17,6 +19,8 @@ load_dotenv(dotenv_path=dotenv_path)
 # Берем URL из переменной, а если её нет — используем localhost
 SERVER = os.getenv("GERYON_SERVER_URL", "http://127.0.0.1:5555")
 HEARTBEAT_INTERVAL = 2
+
+MODULE_REGISTRY = build_agent_registry()
 
 MODULES = [
     "email",
@@ -64,12 +68,28 @@ def handle_task(client: ServerClient, task: dict):
             error = f"unsupported task type: {task_type}"
         else:
             try:
-                if task_type == "http_check":
-                    result = func(task)
+                if task.get("_v2"):
+                    envelope = task["_v2"]
+                    context = ModuleContext(
+                        task_id=task_id,
+                        agent_id=client.bot_id,
+                        target=TargetRef(**envelope["target"]),
+                        parameters=envelope.get("parameters", {}),
+                        attempt=int(envelope.get("attempt", 1)),
+                    )
+                    outcome = MODULE_REGISTRY.execute(task_type, context)
+                    status = outcome.status
+                    result = outcome.data
+                    error = "; ".join(item.get("message", "") for item in outcome.errors)
+                    task["_module_errors"] = outcome.errors
+                    task["_module_warnings"] = outcome.warnings
                 else:
-                    result = func(task["target"])
-                status = "failed" if result.get("error") else "done"
-                error = result.get("error", "")
+                    if task_type == "http_check":
+                        result = func(task)
+                    else:
+                        result = func(task["target"])
+                    status = "failed" if result.get("error") else "done"
+                    error = result.get("error", "")
             except Exception as e:
                 status = "failed"
                 result = {}
@@ -82,7 +102,10 @@ def handle_task(client: ServerClient, task: dict):
 
     elapsed = round(time.time() - t0, 2)
     print(f"[=] task {task_id} -> {status} за {elapsed}с")
-    client.send_result(task_id, status, result, error)
+    if task.get("_v2"):
+        client.send_result_v2(task, status, result, error)
+    else:
+        client.send_result(task_id, status, result, error)
 
 def agent_loop(fallback_name: str = "agent"):
     # Теперь SERVER берется из конфига сверху
@@ -91,9 +114,24 @@ def agent_loop(fallback_name: str = "agent"):
 
     while True:
         try:
-            data = client.heartbeat()
-            if data.get("task"):
-                handle_task(client, data["task"])
+            if client.protocol_version == "2":
+                client.heartbeat()
+                envelope = client.next_task_v2()
+                if envelope:
+                    task = {
+                        "task_id": envelope["task_id"],
+                        "task_type": envelope["module"],
+                        "target": envelope["target"]["value"],
+                        **envelope.get("parameters", {}),
+                        "_v2": envelope,
+                    }
+                    if task["task_type"] == "http_check" and not task.get("url"):
+                        task["url"] = task["target"]
+                    handle_task(client, task)
+            else:
+                data = client.heartbeat()
+                if data.get("task"):
+                    handle_task(client, data["task"])
         except Exception as e:
             print(f"[{fallback_name}] [!] heartbeat failed: {e}")
         time.sleep(HEARTBEAT_INTERVAL)

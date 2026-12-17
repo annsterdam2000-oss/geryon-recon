@@ -4,6 +4,8 @@ import platform
 import socket
 import time
 import os
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -12,7 +14,7 @@ from dotenv import load_dotenv
 from modules import sysinfo
 
 AGENT_VERSION = "2.0.0-dev"
-AGENT_CAPABILITIES = ["heartbeat", "module-version-advertisement", "legacy-result-upload"]
+AGENT_CAPABILITIES = ["heartbeat", "module-version-advertisement", "task-envelope-v2", "result-envelope-v2", "lease-renewal"]
 
 # Ищем .env в папке server, которая находится на уровень выше
 dotenv_path = Path(__file__).resolve().parent.parent / "server" / ".env"
@@ -77,6 +79,69 @@ class ServerClient:
         )
         r.raise_for_status()
         return r.json()
+
+
+    def next_task_v2(self):
+        if not self.bot_id:
+            raise RuntimeError("Agent is not registered")
+        response = requests.post(
+            f"{self.server}/api/v2/agents/{self.bot_id}/tasks/next",
+            headers=self.headers,
+            timeout=10,
+        )
+        response.raise_for_status()
+        return response.json().get("task")
+
+    def send_result_v2(self, task: dict, status: str, result: dict, error: str = ""):
+        if not self.bot_id:
+            raise RuntimeError("Agent is not registered")
+        envelope = task["_v2"]
+        errors = list(task.get("_module_errors") or [])
+        if error and not errors:
+            errors.append({
+                "code": "module_execution_error",
+                "message": str(error)[:2000],
+            })
+        canonical_status = status if status in {"success", "partial", "failed"} else ("failed" if status == "failed" else "success")
+        payload = {
+            "schema_version": "1",
+            "result_id": str(uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"geryon-v2-result:{envelope['task_id']}:{self.bot_id}:{envelope['attempt']}",
+            )),
+            "task_id": envelope["task_id"],
+            "agent_id": self.bot_id,
+            "module": envelope["module"],
+            "module_version": envelope["module_version"],
+            "status": canonical_status,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "attempt": envelope["attempt"],
+            "target": envelope["target"],
+            "data": result or {},
+            "sources": [],
+            "errors": errors,
+            "warnings": list(task.get("_module_warnings") or []),
+        }
+        for attempt in range(5):
+            try:
+                response = requests.post(
+                    f"{self.server}/api/v2/agents/{self.bot_id}/results",
+                    json=payload,
+                    headers=self.headers,
+                    timeout=15,
+                )
+                if 400 <= response.status_code < 500:
+                    print(f"[!] canonical result rejected (HTTP {response.status_code}): {response.text[:500]}")
+                    return False
+                response.raise_for_status()
+                print(f"[+] canonical result {envelope['task_id']} accepted")
+                return True
+            except Exception as exc:
+                print(f"[!] canonical result upload failed ({attempt + 1}/5): {exc}")
+                if attempt < 4:
+                    time.sleep(3)
+        print(f"[X] result upload exhausted retries for {envelope['task_id']}")
+        return False
 
     def send_result(self, task_id: str, status: str, result: dict, error: str = ""):
         max_retries = 5

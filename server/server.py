@@ -1,5 +1,6 @@
 # server/server.py
 import uvicorn
+from contextlib import asynccontextmanager
 from pathlib import Path
 import sys
 
@@ -17,7 +18,18 @@ from state import BOTS, TASKS, load_from_db
 from routes import agent, panel, v2
 from result_store import result_store
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Инициализирует хранилища и восстанавливает состояние перед приёмом запросов."""
+    print("[*] Geryon Recon — starting up...")
+    db.init_db()
+    result_store.initialize()
+    load_from_db()
+    print(f"[+] loaded {len(BOTS)} bots, {len(TASKS)} tasks from DB")
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 # Подключаем роутеры
 app.include_router(agent.router)
@@ -64,15 +76,6 @@ async def get_about():
 async def favicon():
     """Глушим 404 на favicon."""
     return Response(status_code=204)
-
-
-@app.on_event("startup")
-async def startup_event():
-    print("[*] Geryon Recon — starting up...")
-    db.init_db()
-    result_store.initialize()
-    load_from_db()
-    print(f"[+] loaded {len(BOTS)} bots, {len(TASKS)} tasks from DB")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ from config import BOT_TIMEOUT, TASK_TIMEOUT, SUBTASK_TIMEOUT, TASK_MAX_RETRIES
 from state import BOTS, TASKS, broadcast, bots_snapshot, tasks_snapshot
 from sites import COMPOSITE_MODULES
 import db
+from geryon_core.task_lifecycle import record_task_event
 
 
 def _new_task(
@@ -35,6 +36,7 @@ def _new_task(
         "error": None,
     }
     task.update(extra)
+    record_task_event(task, "task:created", actor="scheduler", details={"task_type": task_type})
     return task
 
 
@@ -95,8 +97,10 @@ def recompute_parents():
         # 1. Определяем статус родителя
         if "running" in statuses:
             new_status = "running"
-        elif statuses <= {"done", "failed"}:
-            new_status = "done"  # Даже если часть упала, задача завершена
+        elif statuses == {"cancelled"}:
+            new_status = "cancelled"
+        elif statuses <= {"done", "failed", "cancelled"}:
+            new_status = "done"  # Смешанный результат завершённых подзадач
         else:
             new_status = "pending"
             
@@ -144,6 +148,12 @@ def recompute_parents():
             
         # 3. Сохраняем в БД, если статус изменился или мы только что собрали результат
         if t.get("status") != new_status or new_status == "done":
+            old_status = t.get("status", "pending")
+            if old_status != new_status:
+                record_task_event(
+                    t, "task:aggregate_status_changed", actor="scheduler",
+                    details={"from": old_status, "to": new_status},
+                )
             t["status"] = new_status
             db.save_task(t)
 
@@ -162,10 +172,33 @@ def cleanup():
         print(f"[!] Bot {bot_id} timed out. Removing.")
         cur = BOTS[bot_id].get("current_task")
         if cur and cur in TASKS and TASKS[cur]["status"] == "running":
-            TASKS[cur]["status"] = "pending"
-            TASKS[cur]["bot_id"] = None
-            TASKS[cur]["started_at"] = None
-            db.save_task(TASKS[cur])
+            task = TASKS[cur]
+            if BOTS[bot_id].get("protocol_version") == "2":
+                # The v2 lease remains authoritative even if the UI marks the
+                # agent offline earlier than the 120-second task lease.
+                lease_until = task.get("lease_expires_at")
+                if not isinstance(lease_until, (int, float)) or lease_until <= now:
+                    attempt = int(task.get("attempt", 1))
+                    maximum = int(task.get("max_attempts", 3))
+                    if attempt >= maximum:
+                        from geryon_core.task_lifecycle import transition_task
+                        transition_task(task, "failed", actor="scheduler", event="task:lease_expired", details={"attempt": attempt})
+                        task["error"] = "agent lease expired; maximum attempts reached"
+                        task["finished_at"] = now
+                    else:
+                        from geryon_core.task_lifecycle import transition_task
+                        transition_task(task, "pending", actor="scheduler", event="task:lease_expired", details={"attempt": attempt})
+                        task["bot_id"] = None
+                        task["started_at"] = None
+                        task["attempt"] = attempt + 1
+                    task["lease_expires_at"] = None
+                    task["lease_issued_at"] = None
+                    db.save_task(task)
+            else:
+                task["status"] = "pending"
+                task["bot_id"] = None
+                task["started_at"] = None
+                db.save_task(task)
         del BOTS[bot_id]
         db.delete_bot(bot_id)
 

@@ -18,6 +18,7 @@ from geryon_core.contracts import AgentDescriptor
 from geryon_core.agents import supports_module
 from module_catalog import MODULE_CATALOG
 from geryon_core.legacy import legacy_result_to_envelope
+from geryon_core.task_lifecycle import transition_task
 from result_store import result_store
 
 
@@ -92,12 +93,39 @@ async def heartbeat(bot_id: str, req: Optional[HeartbeatReq] = None):
         BOTS[bot_id]["info"]["hardware"] = req.hardware
 
     task = None
-    if BOTS[bot_id]["current_task"] is None:
+    bot = BOTS[bot_id]
+    if bot.get("protocol_version") == "2":
+        current_id = bot.get("current_task")
+        current = TASKS.get(current_id) if current_id else None
+        if current and current.get("status") == "running" and current.get("bot_id") == bot_id:
+            now = time.time()
+            lease_until = current.get("lease_expires_at")
+            if not isinstance(lease_until, (int, float)) or lease_until <= now:
+                attempt = int(current.get("attempt", 1))
+                maximum = int(current.get("max_attempts", 3))
+                if attempt >= maximum:
+                    transition_task(current, "failed", actor="scheduler", event="task:lease_expired", details={"attempt": attempt})
+                    current["error"] = "agent lease expired; maximum attempts reached"
+                    current["finished_at"] = now
+                else:
+                    transition_task(current, "pending", actor="scheduler", event="task:lease_expired", details={"attempt": attempt})
+                    current["attempt"] = attempt + 1
+                    current["bot_id"] = None
+                    current["started_at"] = None
+                current["lease_expires_at"] = None
+                current["lease_issued_at"] = None
+                bot["current_task"] = None
+                db.save_task(current)
+                recompute_parents()
+            else:
+                current["lease_expires_at"] = now + 120
+                db.save_task(current)
+    elif bot["current_task"] is None:
         task = _find_task_for_bot(bot_id)
 
     await broadcast({"type": "bots", "bots": bots_snapshot()})
     await broadcast({"type": "tasks", "tasks": tasks_snapshot()})
-    return {"ok": True, "task": task}
+    return {"ok": True, "task": task, "protocol_version": bot.get("protocol_version", "1")}
 
 
 def _agent_supports_module(bot: dict, module_name: str) -> bool:
@@ -122,7 +150,7 @@ def _find_task_for_bot(bot_id: str):
                 continue
             if not t.get("parent_id"):
                 continue
-            t["status"] = "running"
+            transition_task(t, "running", actor=bot_id, event="task:assigned")
             t["bot_id"] = bot_id
             t["started_at"] = time.time()
             BOTS[bot_id]["current_task"] = tid
@@ -143,7 +171,7 @@ def _find_task_for_bot(bot_id: str):
             continue
         if not _agent_supports_module(bot, t["task_type"]):
             continue
-        t["status"] = "running"
+        transition_task(t, "running", actor=bot_id, event="task:assigned")
         t["bot_id"] = bot_id
         t["started_at"] = time.time()
         BOTS[bot_id]["current_task"] = tid
@@ -190,7 +218,7 @@ async def result(req: ResultReq):
         except Exception as exc:
             raise HTTPException(status_code=500, detail="Failed to persist canonical result") from exc
 
-        t["status"] = req.status
+        transition_task(t, req.status, actor=req.bot_id, event="task:legacy_result_received")
         t["result"] = req.result
         t["error"] = req.error
         t["finished_at"] = time.time()

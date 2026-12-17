@@ -458,7 +458,8 @@ code, pre { font-family: var(--font-mono); }
 }
 
 .task-side .rm,
-.task-side .exp {
+.task-side .exp,
+.task-side .life {
     background: transparent;
     color: var(--text-mute);
     border: 1px solid var(--border-soft);
@@ -470,6 +471,23 @@ code, pre { font-family: var(--font-mono); }
     line-height: 1;
     transition: color .15s, border-color .15s, background .15s;
 }
+
+.task-side .life {
+    background: transparent;
+    color: var(--text-mute);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--r-sm);
+    cursor: pointer;
+    padding: 3px 7px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    line-height: 1;
+}
+.task-side .life:hover {
+    color: var(--gold);
+    border-color: var(--border-gold);
+}
+.task-side .life[hidden] { display: none; }
 
 .task-side .exp {
     display: inline-flex;
@@ -1812,3 +1830,26 @@ body.is-bleeding .sphere-blood .drop-3 {
   background-position: center;
   margin: 0 auto; /* Чтобы центрировать, если нужно */
 }
+
+.task-events {
+    margin: 10px 0 2px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--r-sm);
+    background: rgba(0, 0, 0, 0.12);
+}
+.task-events[hidden] { display: none; }
+.task-event {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border-soft);
+    font-family: var(--font-mono);
+    font-size: 10px;
+}
+.task-event:last-child { border-bottom: 0; }
+.task-event b { color: var(--gold); }
+.task-event span { color: var(--text-mute); }
+.task-event time { color: var(--text-mute); margin-left: auto; }

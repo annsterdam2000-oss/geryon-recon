@@ -5,6 +5,34 @@ import { captureDetailsState, restoreDetailsState } from "./details.js";
 import { escapeHtml, simpleHash } from "./utils.js";
 import { attachUsernameFilters } from "./renders/username.js";
 
+const TASK_STATUS_LABELS = {
+    pending: "В очереди",
+    running: "Выполняется",
+    done: "Завершена",
+    failed: "Ошибка",
+    cancelled: "Отменена",
+};
+
+const TASK_EVENT_LABELS = {
+    "task:assigned": "Задача назначена агенту",
+    "task:leased": "Задача выдана агенту",
+    "task:lease_renewed": "Аренда задачи продлена",
+    "task:lease_expired": "Срок аренды истёк",
+    "task:result_received": "Результат получен",
+    "task:cancelled": "Задача отменена",
+    "task:retry": "Задача поставлена на повтор",
+    "task:retry_requested": "Запрошен повторный запуск",
+    "task:interrupted_on_restart": "Выполнение прервано перезапуском сервера",
+    "task:aggregate_status_changed": "Изменился статус составной задачи",
+};
+
+const TASK_ACTOR_LABELS = {
+    server: "сервер",
+    scheduler: "планировщик",
+    operator: "пользователь",
+    recovery: "восстановление",
+};
+
 const taskCards = {};
 const taskResultHash = {};
 const taskLastPct = {};      // ← запоминаем последний % для плавного прогресса
@@ -70,7 +98,7 @@ function renderTasks(tasks) {
     if (!filtered.length) {
         if (!tasksEl.querySelector(".empty")) {
             const msg = tasks.length
-                ? `Задач со статусом <b>${currentFilter}</b> нет`
+                ? `Задач со статусом <b>${TASK_STATUS_LABELS[currentFilter] || currentFilter}</b> нет`
                 : "Задач пока нет";
             const sub = tasks.length
                 ? "Смени фильтр или поставь новую задачу"
@@ -113,12 +141,16 @@ function renderTasks(tasks) {
                         <span class="timer"></span>
                         <span class="status"></span>
                         <button class="exp" title="Экспорт результата">↓</button>
+                        <button class="life cancel" title="Отменить задачу на сервере; текущий вызов модуля может завершиться позже">■</button>
+                        <button class="life retry" title="Повторить задачу">↻</button>
+                        <button class="life history" title="История задачи">≡</button>
                         <button class="rm" title="Удалить задачу">✕</button>
                     </div>
                 </div>
                 <div class="progress"></div>
                 <div class="meta"></div>
                 <div class="result"></div>
+                <div class="task-events" hidden></div>
             `;
             
             // Обновленная обработка удаления с проверкой ошибок
@@ -135,6 +167,14 @@ function renderTasks(tasks) {
                 }
             };
             card.querySelector(".exp").onclick = () => exportTask(t);
+            card.querySelector(".cancel").onclick = async () => {
+                if (!confirm("Отменить задачу и её активные подзадачи? Уже выполняющийся синхронный вызов модуля может завершиться до остановки.")) return;
+                await taskAction("/api/v2/tasks/" + encodeURIComponent(t.task_id) + "/cancel", "Отмена");
+            };
+            card.querySelector(".retry").onclick = async () => {
+                await taskAction("/api/v2/tasks/" + encodeURIComponent(t.task_id) + "/retry", "Повторный запуск");
+            };
+            card.querySelector(".history").onclick = () => toggleTaskEvents(card, t.task_id);
             tasksEl.appendChild(card);
             taskCards[t.task_id] = card;
         }
@@ -144,7 +184,10 @@ function renderTasks(tasks) {
         card.querySelector(".target").textContent = t.target;
 
         const statusEl = card.querySelector(".status");
-        statusEl.innerHTML = `<span class="sdot"></span>${t.status}`;
+        statusEl.innerHTML = `<span class="sdot"></span>${TASK_STATUS_LABELS[t.status] || t.status}`;
+        card.querySelector(".cancel").hidden = !["pending", "running"].includes(t.status);
+        const hasRetryableChildren = (t.progress_failed || 0) + (t.progress_cancelled || 0) > 0;
+        card.querySelector(".retry").hidden = !["failed", "cancelled"].includes(t.status) && !hasRetryableChildren;
 
         const timerEl = card.querySelector(".timer");
         if (t.status === "running" && t.started_at) {
@@ -162,8 +205,9 @@ function renderTasks(tasks) {
         if (t.subtasks && t.subtasks.length) {
             const done    = t.progress_done || 0;
             const failed  = t.progress_failed || 0;
+            const cancelled = t.progress_cancelled || 0;
             const total   = t.subtasks.length;
-            const doneAll = done + failed;
+            const doneAll = done + failed + cancelled;
             const pct     = total ? Math.round(doneAll * 100 / total) : 0;
             const running = t.status === "running";
 
@@ -195,7 +239,7 @@ function renderTasks(tasks) {
             }
 
             // текст под полосой
-            refs.pinfo.textContent = `${doneAll}/${total} · ok ${done} · fail ${failed}`;
+            refs.pinfo.textContent = `${doneAll}/${total} · успешно ${done} · ошибки ${failed} · отменено ${cancelled}`;
 
             progEl.style.display = "";
         } else {
@@ -206,9 +250,10 @@ function renderTasks(tasks) {
         }
 
         const metaParts = [];
-        metaParts.push(t.bot_id ? `bot: ${t.bot_id}` : "bot: —");
-        if (t.retries) metaParts.push(`retries: ${t.retries}`);
-        if (t.error)   metaParts.push(`error: ${t.error}`);
+        metaParts.push(t.bot_id ? `агент: ${t.bot_id}` : "агент: —");
+        if (t.retries) metaParts.push(`повторы: ${t.retries}`);
+        if (t.attempt) metaParts.push(`попытка: ${t.attempt}/${t.max_attempts || 3}`);
+        if (t.error)   metaParts.push(`ошибка: ${t.error}`);
         card.querySelector(".meta").textContent = metaParts.join(" · ");
 
         const resEl = card.querySelector(".result");
@@ -218,6 +263,8 @@ function renderTasks(tasks) {
             newHtml = renderResult(t.task_type, t.result, t.subtasks_full);
         } else if (t.status === "failed") {
             newHtml = `<div class="err">${escapeHtml(t.error || "unknown error")}</div>`;
+        } else if (t.status === "cancelled") {
+            newHtml = `<div class="warn">Задача отменена</div>`;
         } else if (t.status === "running") {
             newHtml = `<div class="running-indicator">Выполняется…</div>`;
         } else if (t.status === "pending" && t.subtasks && t.subtasks.length) {
@@ -247,6 +294,48 @@ function renderTasks(tasks) {
     });
 }
 
+
+async function toggleTaskEvents(card, taskId) {
+    const container = card.querySelector(".task-events");
+    if (!container.hidden) {
+        container.hidden = true;
+        return;
+    }
+    container.hidden = false;
+    container.textContent = "Загружаю историю…";
+    try {
+        const response = await fetch("/api/v2/tasks/" + encodeURIComponent(taskId) + "/events");
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.detail || response.statusText);
+        const events = payload.events || [];
+        if (!events.length) {
+            container.textContent = "История пока пуста.";
+            return;
+        }
+        container.innerHTML = events.slice().reverse().map(item =>
+            '<div class="task-event"><b>' + escapeHtml(TASK_EVENT_LABELS[item.event] || item.event || "Событие") +
+            '</b><span>' + escapeHtml(TASK_ACTOR_LABELS[item.actor] || item.actor || "сервер") +
+            '</span><time>' + escapeHtml(item.occurred_at || "") + '</time></div>'
+        ).join("");
+    } catch (error) {
+        container.textContent = "Не удалось загрузить историю задачи.";
+    }
+}
+
+
+async function taskAction(url, label) {
+    try {
+        const response = await fetch(url, { method: "POST" });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            alert(label + ": " + (payload.detail || response.statusText));
+            return;
+        }
+        await refresh();
+    } catch (error) {
+        alert(label + ": сервер недоступен.");
+    }
+}
 
 // --- экспорт результата (JSON / CSV) ---
 function exportTask(t) {

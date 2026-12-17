@@ -5,6 +5,7 @@ from fastapi import WebSocket
 
 from config import BOT_TIMEOUT
 import db
+from geryon_core.task_lifecycle import transition_task
 
 
 BOTS: Dict[str, dict] = {}
@@ -65,14 +66,18 @@ def tasks_snapshot() -> List[dict]:
             # Считаем прогресс для панели (чтобы полоска двигалась)
             done_count = 0
             failed_count = 0
+            cancelled_count = 0
             for sub in item["subtasks_full"]:
                 if sub.get("status") == "done":
                     done_count += 1
                 elif sub.get("status") == "failed":
                     failed_count += 1
+                elif sub.get("status") == "cancelled":
+                    cancelled_count += 1
             
             item["progress_done"] = done_count
             item["progress_failed"] = failed_count
+            item["progress_cancelled"] = cancelled_count
             
         out.append(item)
     return out
@@ -114,13 +119,32 @@ def load_from_db():
             if tid not in parent["subtasks"]:
                 parent["subtasks"].append(tid)
 
-    # Сбрасываем статус "running" у задач — они были прерваны
+    # Восстанавливаем прерванные задачи. Для v2 увеличиваем attempt,
+    # чтобы результат старого запуска не мог завершить новую аренду.
     for tid, t in TASKS.items():
-        if t.get("status") == "running":
-            t["status"] = "pending"
-            t["bot_id"] = None
-            t["started_at"] = None
-            db.save_task(t)
+        if t.get("status") != "running":
+            continue
+        if t.get("protocol_version") == "2":
+            attempt = int(t.get("attempt", 1))
+            maximum = int(t.get("max_attempts", 3))
+            if attempt >= maximum:
+                transition_task(t, "failed", actor="recovery", event="task:interrupted_on_restart", details={"attempt": attempt})
+                t["error"] = "server restarted during task; maximum attempts reached"
+                t["finished_at"] = time.time()
+            else:
+                transition_task(t, "pending", actor="recovery", event="task:interrupted_on_restart", details={"attempt": attempt})
+                t["attempt"] = attempt + 1
+        else:
+            transition_task(t, "pending", actor="recovery", event="task:interrupted_on_restart")
+        t["bot_id"] = None
+        t["started_at"] = None
+        t["lease_expires_at"] = None
+        t["lease_issued_at"] = None
+        db.save_task(t)
+
+    # Recalculate composite parents after interrupted child tasks were restored.
+    from logic import recompute_parents
+    recompute_parents()
 
     print(f"[+] loaded {len(BOTS)} bots, {len(TASKS)} tasks from DB")
 
