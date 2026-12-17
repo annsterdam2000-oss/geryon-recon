@@ -48,7 +48,11 @@ def transition_task(task: dict[str, Any], new_status: str, *, actor: str = "serv
     }
     if new_status == old_status:
         return
-    if new_status not in allowed.get(old_status, set()):
+    retrying_composite = (
+        old_status == "done" and new_status == "pending"
+        and actor == "operator" and event == "task:retry_requested"
+    )
+    if new_status not in allowed.get(old_status, set()) and not retrying_composite:
         raise TaskTransitionError(f"invalid task transition: {old_status} -> {new_status}")
     task["status"] = new_status
     record_task_event(
