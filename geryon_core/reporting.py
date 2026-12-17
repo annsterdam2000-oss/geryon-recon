@@ -28,6 +28,13 @@ def render_json(results: Iterable[ResultEnvelope]) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
+def _csv_safe(value: str) -> str:
+    """Prevent spreadsheet applications from evaluating untrusted cell values."""
+    if value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + value
+    return value
+
+
 def render_csv(results: Iterable[ResultEnvelope]) -> str:
     items = list(results)
     output = io.StringIO(newline="")
@@ -36,7 +43,7 @@ def render_csv(results: Iterable[ResultEnvelope]) -> str:
     for item in items:
         writer.writerow([
             str(item.result_id), item.task_id, item.agent_id, item.module,
-            item.status, item.target.type, item.target.value,
+            item.status, item.target.type, _csv_safe(item.target.value),
             item.created_at.isoformat(),
             json.dumps(item.data, ensure_ascii=False, sort_keys=True),
             json.dumps([error.model_dump(mode="json") for error in item.errors], ensure_ascii=False),
