@@ -1,6 +1,12 @@
 # server/server.py
 import uvicorn
 from pathlib import Path
+import sys
+
+# Allow the server process to import the shared root-level geryon_core package.
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
 from fastapi import FastAPI
 from fastapi.responses import RedirectResponse, Response, FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -8,15 +14,15 @@ from config import HOST, PORT
 
 import db
 from state import BOTS, TASKS, load_from_db
-from routes import agent, panel
+from routes import agent, panel, v2
 
 app = FastAPI()
 
 # Подключаем роутеры
 app.include_router(agent.router)
 app.include_router(panel.router)
+app.include_router(v2.router)
 
-BASE_DIR = Path(__file__).resolve().parent.parent
 PANEL_DIR = BASE_DIR / "panel"
 
 # Оставляем статику для CSS, JS и картинок
@@ -57,6 +63,8 @@ async def favicon():
 async def startup_event():
     print("[*] Geryon Recon — starting up...")
     db.init_db()
+    agent.result_store.initialize()
+    v2.result_store.initialize()
     load_from_db()
     print(f"[+] loaded {len(BOTS)} bots, {len(TASKS)} tasks from DB")
 
