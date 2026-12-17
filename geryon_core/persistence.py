@@ -87,21 +87,23 @@ class SQLiteResultStore:
             result.created_at.isoformat(), payload,
         )
         with self._connection() as connection:
-            with connection:
-                existing = connection.execute(
-                    "SELECT payload_json FROM results WHERE result_id = ?",
-                    (str(result.result_id),),
-                ).fetchone()
-                if existing:
-                    if existing["payload_json"] != payload:
-                        raise ResultConflictError(f"result_id already exists with different content: {result.result_id}")
-                    return False
-                connection.execute("""
-                    INSERT INTO results (
-                        result_id, task_id, agent_id, module, status,
-                        target_type, target_value, created_at, payload_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, values)
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT payload_json FROM results WHERE result_id = ?",
+                (str(result.result_id),),
+            ).fetchone()
+            if existing:
+                if existing["payload_json"] != payload:
+                    raise ResultConflictError(f"result_id already exists with different content: {result.result_id}")
+                connection.commit()
+                return False
+            connection.execute("""
+                INSERT INTO results (
+                    result_id, task_id, agent_id, module, status,
+                    target_type, target_value, created_at, payload_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, values)
+            connection.commit()
         return True
 
     def get(self, result_id: str) -> ResultEnvelope | None:
