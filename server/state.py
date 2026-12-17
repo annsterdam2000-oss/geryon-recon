@@ -5,6 +5,7 @@ from fastapi import WebSocket
 
 from config import BOT_TIMEOUT
 import db
+from geryon_core.task_lifecycle import transition_task
 
 
 BOTS: Dict[str, dict] = {}
@@ -123,14 +124,14 @@ def load_from_db():
             attempt = int(t.get("attempt", 1))
             maximum = int(t.get("max_attempts", 3))
             if attempt >= maximum:
-                t["status"] = "failed"
+                transition_task(t, "failed", actor="recovery", event="task:interrupted_on_restart", details={"attempt": attempt})
                 t["error"] = "server restarted during task; maximum attempts reached"
                 t["finished_at"] = time.time()
             else:
-                t["status"] = "pending"
+                transition_task(t, "pending", actor="recovery", event="task:interrupted_on_restart", details={"attempt": attempt})
                 t["attempt"] = attempt + 1
         else:
-            t["status"] = "pending"
+            transition_task(t, "pending", actor="recovery", event="task:interrupted_on_restart")
         t["bot_id"] = None
         t["started_at"] = None
         t["lease_expires_at"] = None
