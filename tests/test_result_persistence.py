@@ -57,6 +57,7 @@ def test_filtered_pagination_and_count(tmp_path):
     assert len(page) == 1
     assert page[0].target.value in {"a.example", "c.example"}
     assert store.count_results(module="domain", status="success") == 2
+    assert store.count_results(target="b.example") == 1
 
 
 def test_store_rejects_unbounded_or_negative_pagination(tmp_path):
