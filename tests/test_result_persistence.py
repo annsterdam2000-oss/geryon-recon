@@ -4,18 +4,12 @@ from geryon_core.contracts import ResultEnvelope, TargetRef
 from geryon_core.persistence import ResultConflictError, SQLiteResultStore
 
 
-def make_result(result_id=None, data=None):
-    values = {
-        "task_id": "task-1",
-        "agent_id": "agent-1",
-        "module": "domain",
-        "status": "success",
-        "target": TargetRef(type="domain", value="example.org"),
-        "data": data or {"records": []},
-    }
-    if result_id is not None:
-        values["result_id"] = result_id
-    return ResultEnvelope(**values)
+def make_result(module="domain", status="success", target="example.org"):
+    return ResultEnvelope(
+        task_id="task-1", agent_id="agent-1", module=module, status=status,
+        target=TargetRef(type="domain", value=target),
+        data={"records": []},
+    )
 
 
 def test_store_migrates_and_round_trips_result(tmp_path):
@@ -40,7 +34,7 @@ def test_store_rejects_result_id_collision_with_different_payload(tmp_path):
     store = SQLiteResultStore(tmp_path / "geryon.sqlite3")
     store.initialize()
     original = make_result()
-    changed = make_result(result_id=original.result_id, data={"records": ["different"]})
+    changed = original.model_copy(update={"data": {"records": ["different"]}})
     store.save(original)
     with pytest.raises(ResultConflictError):
         store.save(changed)
@@ -51,3 +45,24 @@ def test_store_initialize_is_safe_to_repeat(tmp_path):
     store.initialize()
     store.initialize()
     assert store.list_for_task("missing") == []
+
+
+def test_filtered_pagination_and_count(tmp_path):
+    store = SQLiteResultStore(tmp_path / "geryon.sqlite3")
+    store.initialize()
+    store.save(make_result(module="domain", status="success", target="a.example"))
+    store.save(make_result(module="ssh_check", status="failed", target="b.example"))
+    store.save(make_result(module="domain", status="success", target="c.example"))
+    page = store.list_results(module="domain", limit=1, offset=1)
+    assert len(page) == 1
+    assert page[0].target.value in {"a.example", "c.example"}
+    assert store.count_results(module="domain", status="success") == 2
+
+
+def test_store_rejects_unbounded_or_negative_pagination(tmp_path):
+    store = SQLiteResultStore(tmp_path / "geryon.sqlite3")
+    store.initialize()
+    with pytest.raises(ValueError):
+        store.list_results(limit=501)
+    with pytest.raises(ValueError):
+        store.list_results(offset=-1)
