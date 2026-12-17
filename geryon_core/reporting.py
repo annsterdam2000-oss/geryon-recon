@@ -82,13 +82,33 @@ def render_pdf(results: Iterable[ResultEnvelope]) -> bytes:
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.units import mm
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
+
+    font_candidates = [
+        os.getenv("GERYON_REPORT_FONT", ""),
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "/Library/Fonts/Arial.ttf",
+    ]
+    font_path = next((path for path in font_candidates if path and Path(path).is_file()), None)
+    if font_path is None:
+        raise RuntimeError(
+            "A Unicode TTF font is required for PDF reports. "
+            "Set GERYON_REPORT_FONT to a font file such as DejaVuSans.ttf."
+        )
+    if "GeryonUnicode" not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont("GeryonUnicode", font_path))
 
     items, payload = _payload(results)
     buffer = io.BytesIO()
     document = SimpleDocTemplate(buffer, pagesize=landscape(A4), rightMargin=14*mm, leftMargin=14*mm, topMargin=14*mm, bottomMargin=14*mm)
     styles = getSampleStyleSheet()
-    styles.add(ParagraphStyle(name="SmallCell", parent=styles["BodyText"], fontSize=7, leading=9, wordWrap="CJK"))
+    for style_name in ("Title", "Heading2", "BodyText"):
+        styles[style_name].fontName = "GeryonUnicode"
+    styles.add(ParagraphStyle(name="SmallCell", parent=styles["BodyText"], fontName="GeryonUnicode", fontSize=7, leading=9, wordWrap="CJK"))
     story = [Paragraph("Geryon Recon — отчёт", styles["Title"]), Spacer(1, 5*mm)]
     story.append(Paragraph(f"Всего результатов: {payload['summary']['total']}", styles["Heading2"]))
     for module, count in payload["summary"]["by_module"].items():
