@@ -16,6 +16,7 @@ import db
 from logic import recompute_parents
 from notify import notify_task_done
 from geryon_core.contracts import ResultEnvelope, TaskEnvelope
+from geryon_core.persistence import ResultConflictError
 
 router = APIRouter(prefix="/api/v2", tags=["api-v2"], dependencies=[Depends(verify_token)])
 
@@ -190,6 +191,8 @@ async def submit_agent_result(agent_id: str, result: ResultEnvelope):
 
     try:
         result_store.save(result)
+    except ResultConflictError as exc:
+        raise HTTPException(status_code=409, detail="result_id already exists with a different payload") from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail="Failed to persist canonical result") from exc
 
