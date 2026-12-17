@@ -1,7 +1,6 @@
 """Versioned API for canonical results, analytics, modules and reports."""
 
-from datetime import datetime, timedelta, timezone
-from uuid import NAMESPACE_URL, uuid5
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
@@ -12,7 +11,7 @@ from deps import verify_token
 from module_catalog import MODULE_CATALOG
 from geryon_core.analytics import build_entity_graph, compare_result_sets, summarize_results
 from geryon_core.reporting import render_csv, render_html, render_json, render_pdf
-from state import BOTS, TASKS, bot_status, broadcast, tasks_snapshot
+from state import BOTS, TASKS, bot_status, bots_snapshot, broadcast, tasks_snapshot
 import db
 from logic import recompute_parents
 from notify import notify_task_done
@@ -200,7 +199,7 @@ async def submit_agent_result(agent_id: str, result: ResultEnvelope):
     recompute_parents()
     notify_task_done(task)
     bot["current_task"] = None
-    await broadcast({"type": "bots", "bots": __import__("state").bots_snapshot()})
+    await broadcast({"type": "bots", "bots": bots_snapshot()})
     await broadcast({"type": "tasks", "tasks": tasks_snapshot()})
     return {"ok": True, "duplicate": False}
 
