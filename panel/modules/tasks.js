@@ -5,6 +5,14 @@ import { captureDetailsState, restoreDetailsState } from "./details.js";
 import { escapeHtml, simpleHash } from "./utils.js";
 import { attachUsernameFilters } from "./renders/username.js";
 
+const TASK_STATUS_LABELS = {
+    pending: "В очереди",
+    running: "Выполняется",
+    done: "Завершена",
+    failed: "Ошибка",
+    cancelled: "Отменена",
+};
+
 const taskCards = {};
 const taskResultHash = {};
 const taskLastPct = {};      // ← запоминаем последний % для плавного прогресса
@@ -70,7 +78,7 @@ function renderTasks(tasks) {
     if (!filtered.length) {
         if (!tasksEl.querySelector(".empty")) {
             const msg = tasks.length
-                ? `Задач со статусом <b>${currentFilter}</b> нет`
+                ? `Задач со статусом <b>${TASK_STATUS_LABELS[currentFilter] || currentFilter}</b> нет`
                 : "Задач пока нет";
             const sub = tasks.length
                 ? "Смени фильтр или поставь новую задачу"
@@ -113,7 +121,7 @@ function renderTasks(tasks) {
                         <span class="timer"></span>
                         <span class="status"></span>
                         <button class="exp" title="Экспорт результата">↓</button>
-                        <button class="life cancel" title="Отменить задачу">■</button>
+                        <button class="life cancel" title="Отменить задачу на сервере; текущий вызов модуля может завершиться позже">■</button>
                         <button class="life retry" title="Повторить задачу">↻</button>
                         <button class="life history" title="История задачи">≡</button>
                         <button class="rm" title="Удалить задачу">✕</button>
@@ -140,7 +148,7 @@ function renderTasks(tasks) {
             };
             card.querySelector(".exp").onclick = () => exportTask(t);
             card.querySelector(".cancel").onclick = async () => {
-                if (!confirm("Отменить задачу и её активные подзадачи?")) return;
+                if (!confirm("Отменить задачу и её активные подзадачи? Уже выполняющийся синхронный вызов модуля может завершиться до остановки.")) return;
                 await taskAction("/api/v2/tasks/" + encodeURIComponent(t.task_id) + "/cancel", "Отмена");
             };
             card.querySelector(".retry").onclick = async () => {
@@ -156,7 +164,7 @@ function renderTasks(tasks) {
         card.querySelector(".target").textContent = t.target;
 
         const statusEl = card.querySelector(".status");
-        statusEl.innerHTML = `<span class="sdot"></span>${t.status}`;
+        statusEl.innerHTML = `<span class="sdot"></span>${TASK_STATUS_LABELS[t.status] || t.status}`;
         card.querySelector(".cancel").hidden = !["pending", "running"].includes(t.status);
         const hasRetryableChildren = (t.progress_failed || 0) + (t.progress_cancelled || 0) > 0;
         card.querySelector(".retry").hidden = !["failed", "cancelled"].includes(t.status) && !hasRetryableChildren;
@@ -211,7 +219,7 @@ function renderTasks(tasks) {
             }
 
             // текст под полосой
-            refs.pinfo.textContent = `${doneAll}/${total} · ok ${done} · fail ${failed} · cancelled ${cancelled}`;
+            refs.pinfo.textContent = `${doneAll}/${total} · успешно ${done} · ошибки ${failed} · отменено ${cancelled}`;
 
             progEl.style.display = "";
         } else {
@@ -222,10 +230,10 @@ function renderTasks(tasks) {
         }
 
         const metaParts = [];
-        metaParts.push(t.bot_id ? `bot: ${t.bot_id}` : "bot: —");
-        if (t.retries) metaParts.push(`retries: ${t.retries}`);
-        if (t.attempt) metaParts.push(`attempt: ${t.attempt}/${t.max_attempts || 3}`);
-        if (t.error)   metaParts.push(`error: ${t.error}`);
+        metaParts.push(t.bot_id ? `агент: ${t.bot_id}` : "агент: —");
+        if (t.retries) metaParts.push(`повторы: ${t.retries}`);
+        if (t.attempt) metaParts.push(`попытка: ${t.attempt}/${t.max_attempts || 3}`);
+        if (t.error)   metaParts.push(`ошибка: ${t.error}`);
         card.querySelector(".meta").textContent = metaParts.join(" · ");
 
         const resEl = card.querySelector(".result");
