@@ -312,13 +312,75 @@
     if (resultOffset + PAGE_SIZE < resultTotal) resultOffset += PAGE_SIZE;
     loadResults().catch(showError);
   });
+  function renderComparison(data) {
+    const container = $("comparison-output");
+    container.replaceChildren();
+    const summary = document.createElement("p");
+    summary.textContent = `Слева: ${data.left_count} · справа: ${data.right_count} · добавлено: ${data.added_count} · исчезло: ${data.removed_count} · без изменений: ${data.unchanged_count}`;
+    container.appendChild(summary);
+
+    const groups = [
+      ["Добавлены", data.added || []],
+      ["Исчезли", data.removed || []],
+      ["Без изменений", data.unchanged || []],
+    ];
+    for (const [title, items] of groups) {
+      if (!items.length) continue;
+      const section = document.createElement("section");
+      const heading = document.createElement("h3");
+      heading.textContent = title;
+      section.appendChild(heading);
+      const table = document.createElement("table");
+      table.className = "analytics-table";
+      const thead = document.createElement("thead");
+      const headerRow = document.createElement("tr");
+      for (const label of ["Тип цели", "Цель", "Модуль"]) {
+        const cell = document.createElement("th");
+        cell.textContent = label;
+        headerRow.appendChild(cell);
+      }
+      thead.appendChild(headerRow);
+      table.appendChild(thead);
+      const tbody = document.createElement("tbody");
+      for (const item of items.slice(0, 100)) {
+        const row = document.createElement("tr");
+        for (const value of [item.target_type, item.target, item.module]) {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.appendChild(cell);
+        }
+        tbody.appendChild(row);
+      }
+      table.appendChild(tbody);
+      section.appendChild(table);
+      if (items.length > 100) {
+        const note = document.createElement("p");
+        note.className = "analytics-muted";
+        note.textContent = `Показаны первые 100 из ${items.length} записей этой группы.`;
+        section.appendChild(note);
+      }
+      container.appendChild(section);
+    }
+    if (data.truncated) {
+      const note = document.createElement("p");
+      note.className = "analytics-muted";
+      note.textContent = "Сравнение ограничено первыми 10 000 результатами каждой задачи.";
+      container.appendChild(note);
+    }
+    if (!data.added_count && !data.removed_count && !data.unchanged_count) {
+      const empty = document.createElement("p");
+      empty.textContent = "Нет результатов для сравнения.";
+      container.appendChild(empty);
+    }
+  }
+
   $("compare-tasks").addEventListener("click", async () => {
     try {
       const left = $("left-task").value.trim(), right = $("right-task").value.trim();
       if (!left || !right) throw new Error("Нужно указать оба Task ID.");
       const params = new URLSearchParams({ left_task_id: left, right_task_id: right });
       const response = await api(`/api/v2/analytics/compare?${params}`);
-      $("comparison-output").textContent = JSON.stringify(await response.json(), null, 2);
+      renderComparison(await response.json());
     } catch (error) { showError(error); }
   });
   document.querySelectorAll("[data-format]").forEach((button) => button.addEventListener("click", async () => {
