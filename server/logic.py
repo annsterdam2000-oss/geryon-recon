@@ -175,11 +175,13 @@ def cleanup():
                     attempt = int(task.get("attempt", 1))
                     maximum = int(task.get("max_attempts", 3))
                     if attempt >= maximum:
-                        task["status"] = "failed"
+                        from geryon_core.task_lifecycle import transition_task
+                        transition_task(task, "failed", actor="scheduler", event="task:lease_expired", details={"attempt": attempt})
                         task["error"] = "agent lease expired; maximum attempts reached"
                         task["finished_at"] = now
                     else:
-                        task["status"] = "pending"
+                        from geryon_core.task_lifecycle import transition_task
+                        transition_task(task, "pending", actor="scheduler", event="task:lease_expired", details={"attempt": attempt})
                         task["bot_id"] = None
                         task["started_at"] = None
                         task["attempt"] = attempt + 1
