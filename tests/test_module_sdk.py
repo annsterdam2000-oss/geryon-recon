@@ -78,3 +78,48 @@ def test_context_requires_timezone_aware_deadline():
             target=TargetRef(type="domain", value="example.org"),
             deadline=datetime(2026, 12, 17),
         )
+
+
+def test_registry_validates_input_schema_before_calling_handler():
+    registry = ModuleRegistry()
+    called = []
+    registry.register(
+        ModuleManifest(
+            name="typed",
+            input_schema={
+                "type": "object",
+                "required": ["target"],
+                "properties": {"target": {"type": "string", "minLength": 3}},
+            },
+        ),
+        lambda context: called.append(context) or {"ok": True},
+    )
+    result = registry.execute(
+        "typed",
+        ModuleContext(
+            task_id="task-4",
+            agent_id="agent-1",
+            target=TargetRef(type="domain", value="x"),
+        ),
+    )
+    assert result.status == "failed"
+    assert result.errors[0]["code"] == "input_validation_error"
+    assert called == []
+
+
+def test_registry_validates_output_schema():
+    registry = ModuleRegistry()
+    registry.register(
+        ModuleManifest(name="typed", output_schema={"type": "object"}),
+        lambda _context: ["not", "an", "object"],
+    )
+    result = registry.execute(
+        "typed",
+        ModuleContext(
+            task_id="task-5",
+            agent_id="agent-1",
+            target=TargetRef(type="domain", value="example.org"),
+        ),
+    )
+    assert result.status == "failed"
+    assert result.errors[0]["code"] == "output_validation_error"
