@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+from pathlib import Path
+import pytest
 from uuid import uuid4
 
 from geryon_core.analytics import build_entity_graph, compare_result_sets, summarize_results
@@ -74,3 +76,19 @@ def test_entity_graph_does_not_create_edges_to_unknown_nodes():
     })
     graph = build_entity_graph([item])
     assert graph["edge_count"] == 0
+
+
+
+def test_pdf_report_produces_valid_pdf_when_unicode_font_is_available():
+    from geryon_core.reporting import render_pdf
+
+    candidates = [
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("C:/Windows/Fonts/arial.ttf"),
+        Path("/Library/Fonts/Arial.ttf"),
+    ]
+    font = next((path for path in candidates if path.is_file()), None)
+    if font is None:
+        pytest.skip("No supported system Unicode font is installed")
+    pdf = render_pdf([result()])
+    assert pdf.startswith(b"%PDF-")
