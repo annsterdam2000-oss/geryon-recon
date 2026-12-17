@@ -6,7 +6,7 @@ from fastapi.responses import Response
 from config import DB_PATH, SIMPLE_MODULES
 from deps import verify_token
 from sites import COMPOSITE_MODULES
-from geryon_core.analytics import compare_result_sets, summarize_results
+from geryon_core.analytics import build_entity_graph, compare_result_sets, summarize_results
 from geryon_core.contracts import ModuleManifest
 from geryon_core.persistence import SQLiteResultStore
 from geryon_core.registry import ModuleCatalog
@@ -69,7 +69,9 @@ async def analytics_overview(
         items.extend(result_store.list_results(
             task_id=task_id, module=module, status=status, limit=500, offset=offset,
         ))
-    return summarize_results(items)
+    summary = summarize_results(items)
+    summary["entity_graph"] = build_entity_graph(items)
+    return summary
 
 
 @router.get("/analytics/compare")
