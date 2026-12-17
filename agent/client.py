@@ -58,7 +58,7 @@ class ServerClient:
                 self.bot_id = data["bot_id"]
                 self.agent_name = data.get("agent_name", self.bot_id)
                 self.meepo_num = data.get("meepo_num")
-                self.protocol_version = data.get("protocol_version", "1")
+                self.protocol_version = data.get("agent_protocol_version", "1")
                 print(f"[+] little {self.agent_name.lower()} registered "
                       f"modules={self.modules}")
                 return self.bot_id
