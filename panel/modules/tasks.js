@@ -158,7 +158,8 @@ function renderTasks(tasks) {
         const statusEl = card.querySelector(".status");
         statusEl.innerHTML = `<span class="sdot"></span>${t.status}`;
         card.querySelector(".cancel").hidden = !["pending", "running"].includes(t.status);
-        card.querySelector(".retry").hidden = !["failed", "cancelled"].includes(t.status);
+        const hasRetryableChildren = (t.progress_failed || 0) + (t.progress_cancelled || 0) > 0;
+        card.querySelector(".retry").hidden = !["failed", "cancelled"].includes(t.status) && !hasRetryableChildren;
 
         const timerEl = card.querySelector(".timer");
         if (t.status === "running" && t.started_at) {
