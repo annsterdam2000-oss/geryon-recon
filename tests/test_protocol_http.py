@@ -108,6 +108,7 @@ def test_http_protocol_v2_task_to_canonical_result(monkeypatch):
             "module": "domain",
             "module_version": "legacy-1.x",
             "status": "success",
+            "created_at": "2026-12-17T12:00:00Z",
             "attempt": task["attempt"],
             "target": task["target"],
             "data": {"records": [{"name": "example.org"}]},
