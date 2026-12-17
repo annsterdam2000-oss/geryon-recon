@@ -119,6 +119,64 @@ class SQLiteResultStore:
     def list_for_task(self, task_id: str) -> list[ResultEnvelope]:
         return self.list_results(task_id=task_id)
 
+    def list_for_tasks(
+        self,
+        task_ids: list[str],
+        *,
+        module: str | None = None,
+        status: str | None = None,
+        target: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[ResultEnvelope]:
+        """Fetch a bounded page across several task IDs in one SQL query."""
+        if not task_ids:
+            return []
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        if offset < 0:
+            raise ValueError("offset must be non-negative")
+        unique_ids = list(dict.fromkeys(task_ids))
+        clauses = [f"task_id IN ({','.join('?' for _ in unique_ids)})"]
+        parameters: list[object] = list(unique_ids)
+        for column, value in (("module", module), ("status", status), ("target_value", target)):
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                parameters.append(value)
+        parameters.extend((limit, offset))
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT payload_json FROM results WHERE " + " AND ".join(clauses)
+                + " ORDER BY created_at DESC, result_id LIMIT ? OFFSET ?",
+                parameters,
+            ).fetchall()
+        return [ResultEnvelope.model_validate_json(row["payload_json"]) for row in rows]
+
+    def count_for_tasks(
+        self,
+        task_ids: list[str],
+        *,
+        module: str | None = None,
+        status: str | None = None,
+        target: str | None = None,
+    ) -> int:
+        """Count results across several task IDs without loading their payloads."""
+        if not task_ids:
+            return 0
+        unique_ids = list(dict.fromkeys(task_ids))
+        clauses = [f"task_id IN ({','.join('?' for _ in unique_ids)})"]
+        parameters: list[object] = list(unique_ids)
+        for column, value in (("module", module), ("status", status), ("target_value", target)):
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                parameters.append(value)
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS total FROM results WHERE " + " AND ".join(clauses),
+                parameters,
+            ).fetchone()
+        return int(row["total"])
+
     def list_results(
         self,
         *,
