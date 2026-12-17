@@ -17,6 +17,7 @@ from logic import recompute_parents
 from notify import notify_task_done
 from geryon_core.contracts import ResultEnvelope, TaskEnvelope
 from geryon_core.persistence import ResultConflictError
+from geryon_core.task_lifecycle import TaskTransitionError, prepare_task_retry, record_task_event, transition_task
 
 router = APIRouter(prefix="/api/v2", tags=["api-v2"], dependencies=[Depends(verify_token)])
 
@@ -71,6 +72,7 @@ def _expire_agent_lease(task_id: str, task: dict, now: float) -> bool:
         task["attempt"] = attempts + 1
     task["lease_expires_at"] = None
     task["lease_issued_at"] = None
+    record_task_event(task, "task:lease_expired", actor="scheduler", details={"attempt": attempts})
     db.save_task(task)
     if agent_id:
         _clear_agent_task(agent_id, task_id)
@@ -130,6 +132,7 @@ async def next_agent_task(agent_id: str):
         current = TASKS.get(current_id)
         if current and current.get("status") == "running" and current.get("bot_id") == agent_id:
             current["lease_expires_at"] = now + TASK_LEASE_SECONDS
+            record_task_event(current, "task:lease_renewed", actor=agent_id, details={"lease_seconds": TASK_LEASE_SECONDS})
             db.save_task(current)
             envelope = _task_envelope(current_id, agent_id, current)
             return {"task": envelope.model_dump(mode="json")}
@@ -147,6 +150,7 @@ async def next_agent_task(agent_id: str):
     task["protocol_version"] = "2"
     task["lease_issued_at"] = now
     task["lease_expires_at"] = now + TASK_LEASE_SECONDS
+    record_task_event(task, "task:leased", actor=agent_id, details={"attempt": task["attempt"], "lease_seconds": TASK_LEASE_SECONDS})
     db.save_task(task)
     envelope = _task_envelope(task_id, agent_id, task)
     await broadcast({"type": "tasks", "tasks": tasks_snapshot()})
@@ -199,7 +203,7 @@ async def submit_agent_result(agent_id: str, result: ResultEnvelope):
     except Exception as exc:
         raise HTTPException(status_code=500, detail="Failed to persist canonical result") from exc
 
-    task["status"] = "failed" if result.status == "failed" else "done"
+    transition_task(task, "failed" if result.status == "failed" else "done", actor=agent_id, event="task:result_received", details={"result_id": str(result.result_id), "result_status": result.status, "attempt": result.attempt})
     task["result"] = result.data
     task["error"] = "; ".join(item.message for item in result.errors)
     task["finished_at"] = datetime.now(timezone.utc).timestamp()
@@ -212,6 +216,98 @@ async def submit_agent_result(agent_id: str, result: ResultEnvelope):
     await broadcast({"type": "bots", "bots": bots_snapshot()})
     await broadcast({"type": "tasks", "tasks": tasks_snapshot()})
     return {"ok": True, "duplicate": False}
+
+
+@router.get("/tasks/{task_id}")
+async def get_task_detail(task_id: str):
+    task = TASKS.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Unknown task")
+    return dict(task)
+
+
+@router.get("/tasks/{task_id}/events")
+async def get_task_events(task_id: str):
+    task = TASKS.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Unknown task")
+    return {"task_id": task_id, "events": list(task.get("events", []))}
+
+
+@router.post("/tasks/{task_id}/cancel")
+async def cancel_task(task_id: str):
+    task = TASKS.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Unknown task")
+
+    affected = []
+    targets = [task]
+    if isinstance(task.get("subtasks"), list):
+        targets.extend(TASKS[sid] for sid in task["subtasks"] if sid in TASKS)
+
+    for item in targets:
+        if item.get("status") not in {"pending", "running"}:
+            continue
+        agent_id = item.get("bot_id")
+        try:
+            transition_task(item, "cancelled", actor="operator", event="task:cancelled")
+        except TaskTransitionError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        item["finished_at"] = datetime.now(timezone.utc).timestamp()
+        item["lease_expires_at"] = None
+        item["lease_issued_at"] = None
+        item["bot_id"] = None
+        if agent_id:
+            _clear_agent_task(agent_id, item["task_id"])
+        db.save_task(item)
+        affected.append(item["task_id"])
+
+    recompute_parents()
+    await broadcast({"type": "tasks", "tasks": tasks_snapshot()})
+    await broadcast({"type": "bots", "bots": bots_snapshot()})
+    return {"ok": True, "cancelled": affected}
+
+
+@router.post("/tasks/{task_id}/retry")
+async def retry_task(task_id: str):
+    task = TASKS.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Unknown task")
+
+    retry_targets = []
+    if isinstance(task.get("subtasks"), list):
+        retry_targets = [
+            TASKS[sid] for sid in task["subtasks"]
+            if sid in TASKS and TASKS[sid].get("status") in {"failed", "cancelled"}
+        ]
+        if not retry_targets:
+            raise HTTPException(status_code=409, detail="Composite task has no failed or cancelled subtasks")
+    else:
+        retry_targets = [task]
+
+    for item in retry_targets:
+        current_attempt = int(item.get("attempt", 1))
+        try:
+            prepare_task_retry(
+                item,
+                actor="operator",
+                max_attempts=min(100, max(int(item.get("max_attempts", DEFAULT_MAX_ATTEMPTS)), current_attempt + DEFAULT_MAX_ATTEMPTS)),
+            )
+        except TaskTransitionError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        db.save_task(item)
+
+    if isinstance(task.get("subtasks"), list):
+        # The parent becomes pending again when failed children are requeued.
+        task["status"] = "pending"
+        task["finished_at"] = None
+        record_task_event(task, "task:retry_requested", actor="operator", details={"subtasks": [item["task_id"] for item in retry_targets]})
+        db.save_task(task)
+
+    recompute_parents()
+    await broadcast({"type": "tasks", "tasks": tasks_snapshot()})
+    return {"ok": True, "requeued": [item["task_id"] for item in retry_targets]}
+
 
 
 @router.get("/agents")
