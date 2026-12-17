@@ -11,6 +11,9 @@ from dotenv import load_dotenv
 
 from modules import sysinfo
 
+AGENT_VERSION = "2.0.0-dev"
+AGENT_CAPABILITIES = ["heartbeat", "module-version-advertisement", "legacy-result-upload"]
+
 # Ищем .env в папке server, которая находится на уровень выше
 dotenv_path = Path(__file__).resolve().parent.parent / "server" / ".env"
 load_dotenv(dotenv_path=dotenv_path)
@@ -38,6 +41,10 @@ class ServerClient:
             "os": f"{platform.system()} {platform.release()}",
             "user": platform.node(),
             "modules": self.modules,
+            "protocol_version": "2",
+            "agent_version": AGENT_VERSION,
+            "module_versions": {name: "legacy-1.x" for name in self.modules},
+            "capabilities": AGENT_CAPABILITIES,
             "hardware": sysinfo.collect(),
         }
 
@@ -51,6 +58,7 @@ class ServerClient:
                 self.bot_id = data["bot_id"]
                 self.agent_name = data.get("agent_name", self.bot_id)
                 self.meepo_num = data.get("meepo_num")
+                self.protocol_version = data.get("protocol_version", "1")
                 print(f"[+] little {self.agent_name.lower()} registered "
                       f"modules={self.modules}")
                 return self.bot_id
