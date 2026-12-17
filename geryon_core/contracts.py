@@ -131,6 +131,14 @@ class TaskEnvelope(ContractModel):
             raise ValueError("task timestamps must include a timezone")
         return value
 
+    @field_validator("lease_expires_at")
+    @classmethod
+    def lease_must_expire_after_issue(cls, value: datetime, info) -> datetime:
+        issued_at = info.data.get("issued_at")
+        if issued_at is not None and value <= issued_at:
+            raise ValueError("lease_expires_at must be later than issued_at")
+        return value
+
     @field_validator("max_attempts")
     @classmethod
     def attempts_must_be_consistent(cls, value: int, info) -> int:
