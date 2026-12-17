@@ -9,6 +9,7 @@ from .contracts import (
     TargetRef,
 )
 from .registry import ModuleCatalog, ModuleRegistrationError
+from .legacy import legacy_result_to_envelope
 
 __all__ = [
     "AgentDescriptor",
@@ -19,4 +20,5 @@ __all__ = [
     "ResultError",
     "ResultSource",
     "TargetRef",
+    "legacy_result_to_envelope",
 ]
