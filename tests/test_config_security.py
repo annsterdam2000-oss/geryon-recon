@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _run_config_import(tmp_path, token):
     server_dir = tmp_path / "server"
-    server_dir.mkdir()
+    server_dir.mkdir(parents=True)
     shutil.copyfile(ROOT / "server" / "config.py", server_dir / "config.py")
     (server_dir / ".env").write_text("", encoding="utf-8")
     env = os.environ.copy()
@@ -25,8 +25,8 @@ def _run_config_import(tmp_path, token):
 
 
 def test_server_rejects_long_but_low_entropy_api_tokens(tmp_path):
-    for token in ("a" * 64, " " * 64, "abc123" * 8):
-        result = _run_config_import(tmp_path / str(len(token)) / str(ord(token[0])), token)
+    for index, token in enumerate(("a" * 64, " " * 64, "abc123" * 8)):
+        result = _run_config_import(tmp_path / str(index), token)
         assert result.returncode != 0
         assert "GERYON_API_TOKEN" in result.stderr
 
