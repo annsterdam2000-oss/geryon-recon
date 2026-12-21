@@ -138,6 +138,7 @@ def test_registration_does_not_retry_permanent_auth_error(monkeypatch, client_mo
 
 def test_heartbeat_detects_agent_removed_from_server(monkeypatch, client_module):
     class Response:
+        status_code = 200
         @staticmethod
         def raise_for_status():
             return None
@@ -164,6 +165,8 @@ def test_hardware_telemetry_is_throttled_to_thirty_seconds(monkeypatch, client_m
     monkeypatch.setattr(client_module.sysinfo, "collect", lambda: calls.append("collect") or {"cpu": 1})
 
     class Response:
+        status_code = 200
+
         @staticmethod
         def raise_for_status():
             return None
