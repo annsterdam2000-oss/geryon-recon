@@ -78,7 +78,8 @@ class ServerClient:
         api_token = os.getenv("GERYON_API_TOKEN")
         if not _is_strong_api_token(api_token):
             raise RuntimeError(
-                "Задай GERYON_API_TOKEN длиной не менее 32 символов в server/.env."
+                "Задай случайный GERYON_API_TOKEN длиной не менее 32 символов "
+                "без пробелов и с достаточной энтропией в server/.env."
             )
         self.headers = {"X-API-Key": api_token}
 
