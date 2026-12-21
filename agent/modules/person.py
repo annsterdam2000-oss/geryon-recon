@@ -129,6 +129,7 @@ def module_person(target: str) -> dict:
                 timeout=10,
                 headers={"Accept": "application/vnd.github+json"},
                 stream=True,
+                allow_redirects=False,
             )
             body = _bounded_response_text(response)
             if response.status_code == 403 and "rate limit" in body.lower():
