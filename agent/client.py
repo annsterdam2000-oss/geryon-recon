@@ -33,7 +33,9 @@ class ServerClient:
         self.bot_id = None
         self.agent_name = None
         self.meepo_num = None
-        
+        self._hardware_cache = None
+        self._last_hardware_sent = 0.0
+
         # Берем обязательный токен из переменной окружения
         api_token = os.getenv("GERYON_API_TOKEN")
         if (
@@ -54,6 +56,8 @@ class ServerClient:
         self.headers = {"X-API-Key": api_token}
 
     def get_info(self):
+        self._hardware_cache = sysinfo.collect()
+        self._last_hardware_sent = time.monotonic()
         return {
             "hostname": socket.gethostname(),
             "os": f"{platform.system()} {platform.release()}",
@@ -63,7 +67,7 @@ class ServerClient:
             "agent_version": AGENT_VERSION,
             "module_versions": {name: "legacy-1.x" for name in self.modules},
             "capabilities": AGENT_CAPABILITIES,
-            "hardware": sysinfo.collect(),
+            "hardware": self._hardware_cache,
         }
 
     def register(self):
@@ -94,11 +98,16 @@ class ServerClient:
                 time.sleep(3)
 
     def heartbeat(self):
-        """Шлём пульс + свежее железо."""
-        payload = {"hardware": sysinfo.collect()}
+        """Шлём пульс; аппаратную телеметрию обновляем раз в 30 секунд."""
+        payload = {}
+        now = time.monotonic()
+        if self._hardware_cache is None or now - self._last_hardware_sent >= 30:
+            self._hardware_cache = sysinfo.collect()
+            self._last_hardware_sent = now
+            payload["hardware"] = self._hardware_cache
         r = requests.post(
             f"{self.server}/heartbeat/{self.bot_id}",
-            json=payload,
+            json=payload if payload else None,
             headers=self.headers,
             timeout=10,
         )
