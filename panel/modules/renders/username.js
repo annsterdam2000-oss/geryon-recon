@@ -4,10 +4,10 @@ import { escapeHtml, safeHttpUrl } from "../utils.js";
 export function renderUsernameResult(r, subtasksFull) {
     const parts = [];
     const target = r.target || "";
-    const found = r.found_count ?? 0;
-    const unknown = r.unknown_count ?? 0;
-    const errors = r.error_count ?? 0;
-    const total = r.total ?? (r.results || []).length;
+    const found = Number(r.found_count) || 0;
+    const unknown = Number(r.unknown_count) || 0;
+    const errors = Number(r.error_count) || 0;
+    const total = Number(r.total) || (r.results || []).length;
 
     parts.push(`
         <div class="username-summary">
@@ -62,7 +62,7 @@ export function renderUsernameResult(r, subtasksFull) {
         return `
             <tr class="us-row ${cls}" data-status="${escapeHtml(item.status)}">
                 <td class="us-site">${icon} ${escapeHtml(item.site || "")}</td>
-                <td class="us-status">${item.status}${item.http_code ? ` <code>${item.http_code}</code>` : ""} ${err}</td>
+                <td class="us-status">${escapeHtml(item.status)}${item.http_code ? ` <code>${escapeHtml(String(item.http_code))}</code>` : ""} ${err}</td>
                 <td class="us-url">${link}</td>
             </tr>
         `;
