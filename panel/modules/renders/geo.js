@@ -1,5 +1,5 @@
 // panel/modules/renders/geo.js
-import { field, escapeHtml } from "../utils.js";
+import { field, fieldHtml, escapeHtml } from "../utils.js";
 
 export function renderGeoResult(r) {
     const parts = [];
@@ -9,9 +9,15 @@ export function renderGeoResult(r) {
     rows.push(field("Запрос", r.target));
     rows.push(field("Тип ввода", r.input_type === "coords" ? "координаты" : "адрес"));
     if (r.lat != null && r.lon != null) {
-        const coords = `${r.lat}, ${r.lon}`;
-        const mapLink = `<a href="https://www.openstreetmap.org/?mlat=${r.lat}&mlon=${r.lon}#map=17/${r.lat}/${r.lon}" target="_blank" rel="noopener">${coords}</a>`;
-        rows.push(field("Координаты", mapLink));
+        const lat = Number(r.lat);
+        const lon = Number(r.lon);
+        const valid = Number.isFinite(lat) && Number.isFinite(lon)
+            && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+        const coords = valid ? `${lat}, ${lon}` : "Некорректные координаты";
+        const mapLink = valid
+            ? `<a href="https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}" target="_blank" rel="noopener noreferrer">${escapeHtml(coords)}</a>`
+            : escapeHtml(coords);
+        rows.push(fieldHtml("Координаты", mapLink));
     }
     if (r.type) rows.push(field("Тип объекта", r.type));
     parts.push(`<table class="kv">${rows.join("")}</table>`);
