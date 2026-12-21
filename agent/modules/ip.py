@@ -3,6 +3,7 @@
 
 import dns.resolver
 import dns.reversename
+import ipaddress
 import requests
 
 from geryon_core import ModuleContext
@@ -18,6 +19,13 @@ def _target_value(target: str | ModuleContext) -> str:
 
 def module_ip(target: str | ModuleContext) -> dict:
     target = _target_value(target)
+    try:
+        address = ipaddress.ip_address(target)
+    except ValueError:
+        return {"target": target, "error": "target must be an IP address"}
+    if not address.is_global:
+        return {"target": target, "error": "target must be a public IP address"}
+    target = str(address)
     result = {"target": target}
 
     # --- 1. Гео/провайдер через ip-api.com ---
