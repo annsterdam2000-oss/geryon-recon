@@ -74,3 +74,10 @@ def test_http_check_reports_redirect_as_unknown_without_following(monkeypatch):
     assert result["status"] == "unknown"
     assert result["http_code"] == 302
     assert result["redirect"] == "http://127.0.0.1/"
+
+
+def test_domain_module_rejects_private_targets_before_network_calls():
+    from agent.modules.domain import module_domain
+
+    result = module_domain("127.0.0.1")
+    assert result["error"] == "target must be a public IP address"
