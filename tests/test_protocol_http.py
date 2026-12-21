@@ -3,6 +3,7 @@
 import asyncio
 import importlib
 import importlib.util
+import hashlib
 import os
 import sys
 import time
@@ -78,7 +79,9 @@ def test_http_protocol_v2_task_to_canonical_result(monkeypatch):
     monkeypatch.setattr(server_module.result_store, "delete_orphaned_results", lambda: 0)
     monkeypatch.setattr(server_module, "load_from_db", lambda: None)
 
+    agent_secret = "agent-http-secret-issued-once"
     BOTS["agent-http"] = {
+        "api_token_hash": hashlib.sha256(agent_secret.encode("utf-8")).hexdigest(),
         "protocol_version": "2",
         "agent_version": "2.0.0-dev",
         "modules": ["domain"],
@@ -97,10 +100,15 @@ def test_http_protocol_v2_task_to_canonical_result(monkeypatch):
         "bot_id": None,
     }
 
-    headers = {"X-API-Key": "protocol-test-token-0123456789abcdef"}
+    headers = {"X-API-Key": agent_secret}
+    shared_headers = {"X-API-Key": "protocol-test-token-0123456789abcdef"}
     with TestClient(server_module.app) as client:
         unauthorized = client.post("/api/v2/agents/agent-http/tasks/next")
         assert unauthorized.status_code == 401
+        shared_key_rejected = client.post(
+            "/api/v2/agents/agent-http/tasks/next", headers=shared_headers,
+        )
+        assert shared_key_rejected.status_code == 401
 
         leased = client.post(
             "/api/v2/agents/agent-http/tasks/next",
