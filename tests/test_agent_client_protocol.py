@@ -204,3 +204,29 @@ def test_agent_username_sharing_requires_explicit_opt_in(monkeypatch, client_mod
     monkeypatch.setattr(client_module.getpass, "getuser", lambda: "local-user")
     client = client_module.ServerClient("http://localhost:5555", ["domain"])
     assert client.get_info()["user"] == "local-user"
+
+
+def test_v2_result_authentication_error_is_not_retried(monkeypatch, client_module):
+    class Response:
+        status_code = 401
+        text = "unauthorized"
+
+    monkeypatch.setattr(
+        client_module.requests,
+        "post",
+        lambda *_args, **_kwargs: Response(),
+    )
+    client = client_module.ServerClient("http://localhost:5555", ["domain"])
+    client.bot_id = "agent-1"
+    task = {
+        "_v2": {
+            "task_id": "task-auth",
+            "module": "domain",
+            "module_version": "legacy-1.x",
+            "attempt": 1,
+            "target": {"type": "domain", "value": "example.org"},
+        }
+    }
+
+    with pytest.raises(client_module.AgentAuthenticationError):
+        client.send_result_v2(task, "success", {})
