@@ -8,6 +8,7 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -197,7 +198,7 @@ def test_legacy_result_duplicate_gets_positive_acknowledgement(monkeypatch):
     )
 
     first = asyncio.run(agent_routes.result(request))
-    second = __import__("asyncio").run(agent_routes.result(request))
+    second = asyncio.run(agent_routes.result(request))
 
     assert first == {"ok": True, "duplicate": False}
     assert second == {"ok": True, "duplicate": True}
