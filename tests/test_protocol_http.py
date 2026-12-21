@@ -75,6 +75,7 @@ def test_http_protocol_v2_task_to_canonical_result(monkeypatch):
     monkeypatch.setattr(v2, "broadcast", no_broadcast)
     monkeypatch.setattr(server_module.db, "init_db", lambda: None)
     monkeypatch.setattr(server_module.result_store, "initialize", lambda: None)
+    monkeypatch.setattr(server_module.result_store, "delete_orphaned_results", lambda: 0)
     monkeypatch.setattr(server_module, "load_from_db", lambda: None)
 
     BOTS["agent-http"] = {
