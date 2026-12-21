@@ -1,12 +1,16 @@
 // panel/modules/renders/username.js
-import { escapeHtml } from "../utils.js";
+import { escapeHtml, safeHttpUrl } from "../utils.js";
 
 export function renderUsernameResult(r, subtasksFull) {
     const parts = [];
     const target = r.target || "";
-    const found = r.found_count ?? 0;
-    const unknown = r.unknown_count ?? 0;
-    const total = r.total ?? (r.results || []).length;
+    const safeCount = value => {
+        const number = Number(value);
+        return Number.isSafeInteger(number) && number >= 0 ? number : 0;
+    };
+    const found = safeCount(r.found_count);
+    const unknown = safeCount(r.unknown_count);
+    const total = safeCount(r.total ?? (r.results || []).length);
 
     parts.push(`
         <div class="username-summary">
@@ -39,29 +43,36 @@ export function renderUsernameResult(r, subtasksFull) {
         });
     }
 
+    const allowedStatuses = new Set(["found", "not_found", "unknown", "pending", "running"]);
     const rows = items.map(item => {
-        const cls = item.status === "found" ? "found"
-                  : item.status === "not_found" ? "notfound"
-                  : item.status === "pending" ? "pending-row"
-                  : item.status === "running" ? "running-row"
+        const status = allowedStatuses.has(item.status) ? item.status : "unknown";
+        const cls = status === "found" ? "found"
+                  : status === "not_found" ? "notfound"
+                  : status === "pending" ? "pending-row"
+                  : status === "running" ? "running-row"
                   : "unknown";
-        const icon = item.status === "found" ? "✅"
-                   : item.status === "not_found" ? "❌"
-                   : item.status === "pending" ? "⏳"
-                   : item.status === "running" ? "🔄"
+        const icon = status === "found" ? "✅"
+                   : status === "not_found" ? "❌"
+                   : status === "pending" ? "⏳"
+                   : status === "running" ? "🔄"
                    : "⚠";
-        const link = item.url
-            ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${escapeHtml(item.url)}</a>`
+        const href = safeHttpUrl(item.url);
+        const link = href
+            ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(href)}</a>`
+            : "";
+        const code = Number(item.http_code);
+        const codeLabel = Number.isInteger(code) && code >= 100 && code <= 599
+            ? ` <code>${code}</code>`
             : "";
         const err = item.error ? `<span class="warn-text">(${escapeHtml(item.error)})</span>` : "";
         return `
-            <tr class="us-row ${cls}" data-status="${item.status}">
+            <tr class="us-row ${cls}" data-status="${status}">
                 <td class="us-site">${icon} ${escapeHtml(item.site || "")}</td>
-                <td class="us-status">${item.status}${item.http_code ? ` <code>${item.http_code}</code>` : ""} ${err}</td>
+                <td class="us-status">${escapeHtml(status)}${codeLabel} ${err}</td>
                 <td class="us-url">${link}</td>
             </tr>
         `;
-    }).join("");
+
 
     parts.push(`
         <details open>
