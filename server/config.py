@@ -78,6 +78,6 @@ def _is_strong_api_token(value: str | None) -> bool:
 API_TOKEN = os.getenv("GERYON_API_TOKEN")
 if not _is_strong_api_token(API_TOKEN):
     raise RuntimeError(
-        "Задай GERYON_API_TOKEN длиной не менее 32 символов "
-        "в переменных окружения или файле server/.env."
+        "Задай случайный GERYON_API_TOKEN длиной не менее 32 символов "
+        "без пробелов и с достаточной энтропией в server/.env."
     )
