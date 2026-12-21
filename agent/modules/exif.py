@@ -2,11 +2,11 @@
 import io
 import os
 import tempfile
+from pathlib import Path
 from fractions import Fraction
-from urllib.parse import urlparse
-
-import requests
 from PIL import Image, ExifTags
+
+from ._scope import request_public_http
 
 
 IMAGE_TIMEOUT = 15
@@ -40,6 +40,8 @@ def module_exif(target: str) -> dict:
     # --- открываем через Pillow ---
     try:
         img = Image.open(io.BytesIO(data))
+        if img.width <= 0 or img.height <= 0 or img.width * img.height > 40_000_000:
+            return {**result, "error": "image dimensions exceed the processing limit"}
         img.load()  # форсируем загрузку
     except Exception as e:
         return {**result, "error": f"cannot open image: {e}"}
@@ -99,51 +101,45 @@ def module_exif(target: str) -> dict:
 
 def _download_image(url: str) -> bytes | dict:
     try:
-        r = requests.get(
+        response = request_public_http(
             url,
             timeout=IMAGE_TIMEOUT,
-            headers={"User-Agent": IMAGE_USER_AGENT},
-            stream=True,
+            max_bytes=IMAGE_MAX_SIZE,
+            headers={"Accept": "image/*"},
         )
-        r.raise_for_status()
-
-        # размер
-        content_length = r.headers.get("Content-Length")
-        if content_length and int(content_length) > IMAGE_MAX_SIZE:
-            return {"error": f"image too large ({content_length} bytes)"}
-
-        # читаем с ограничением
-        chunks = []
-        total = 0
-        for chunk in r.iter_content(chunk_size=65536):
-            total += len(chunk)
-            if total > IMAGE_MAX_SIZE:
-                return {"error": f"image too large (>{IMAGE_MAX_SIZE} bytes)"}
-            chunks.append(chunk)
-
-        return b"".join(chunks)
-    except requests.exceptions.Timeout:
+        if response.status_code >= 400:
+            return {"error": f"HTTP {response.status_code}"}
+        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        if content_type and not content_type.startswith("image/"):
+            return {"error": "URL did not return an image content type"}
+        if not response.content:
+            return {"error": "empty image response"}
+        return response.content
+    except TimeoutError:
         return {"error": "timeout"}
-    except requests.exceptions.ConnectionError:
-        return {"error": "connection error"}
-    except requests.exceptions.HTTPError as e:
-        code = e.response.status_code if e.response is not None else "?"
-        return {"error": f"HTTP {code}"}
-    except Exception as e:
-        return {"error": str(e)}
+    except Exception as exc:
+        return {"error": str(exc)}
 
 
 def _read_local_image(path: str) -> bytes | dict:
-    if not os.path.isfile(path):
-        return {"error": f"file not found: {path}"}
+    """Read only from an explicitly configured local EXIF import directory."""
+    allowed_root = os.getenv("GERYON_EXIF_LOCAL_ROOT")
+    if not allowed_root:
+        return {"error": "local file targets are disabled; configure GERYON_EXIF_LOCAL_ROOT"}
     try:
-        size = os.path.getsize(path)
+        root = Path(allowed_root).expanduser().resolve(strict=True)
+        requested = Path(path).expanduser()
+        candidate = requested.resolve(strict=True) if requested.is_absolute() else (root / requested).resolve(strict=True)
+        if not candidate.is_relative_to(root) or not candidate.is_file():
+            return {"error": "file is outside the configured EXIF import directory"}
+        size = candidate.stat().st_size
         if size > IMAGE_MAX_SIZE:
             return {"error": f"file too large ({size} bytes)"}
-        with open(path, "rb") as f:
-            return f.read()
-    except Exception as e:
-        return {"error": str(e)}
+        return candidate.read_bytes()
+    except FileNotFoundError:
+        return {"error": "file not found"}
+    except Exception as exc:
+        return {"error": str(exc)}
 
 
 # ---------- GPS ----------
@@ -165,9 +161,13 @@ def _extract_gps(exif) -> dict | None:
         lon = _to_deg(gps_info[4])
         lat_ref = gps_info.get(1, "N")
         lon_ref = gps_info.get(3, "E")
-        if lat_ref != "N":
+        if lat_ref not in ("N", "S") or lon_ref not in ("E", "W"):
+            return None
+        if not (0 <= lat <= 90 and 0 <= lon <= 180):
+            return None
+        if lat_ref == "S":
             lat = -lat
-        if lon_ref != "E":
+        if lon_ref == "W":
             lon = -lon
         return {
             "lat": round(lat, 6),
