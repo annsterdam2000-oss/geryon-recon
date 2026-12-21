@@ -4,6 +4,8 @@ import json
 import math
 import os
 import re
+import threading
+import time
 
 import requests
 
@@ -87,6 +89,7 @@ def module_geo(target: str) -> dict:
 
 def _nominatim_get(path: str, params: dict) -> dict:
     try:
+        _wait_for_rate_slot("nominatim", 1.0)
         response = requests.get(
             f"{NOMINATIM_URL}{path}",
             params=params,
@@ -192,6 +195,7 @@ def _nearby(lat: float, lon: float) -> list:
     }
 
     try:
+        _wait_for_rate_slot("overpass", 5.0)
         response = requests.post(
             OVERPASS_URL,
             data={"data": query},
