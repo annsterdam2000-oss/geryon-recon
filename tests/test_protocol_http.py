@@ -367,8 +367,6 @@ def test_v2_registration_issues_unique_token_and_persists_only_hash(monkeypatch)
     TASKS.clear()
     monkeypatch.setattr(agent_routes, "next_meepo_num", lambda: 7)
     monkeypatch.setattr(agent_routes.db, "save_bot", lambda _bot: None)
-    monkeypatch.setattr(agent_routes, "bots_snapshot", lambda: [])
-
     async def no_broadcast(_message):
         return None
 
