@@ -9,14 +9,21 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
           cache: "pip"
       - name: Install dependencies
         run: |
@@ -26,8 +33,21 @@ jobs:
         run: python -m compileall -q agent server geryon_core
       - name: Run Python tests
         run: python -m pytest -q
-      - name: Check panel JavaScript syntax
+      - name: Check all panel JavaScript syntax
+        shell: bash
         run: |
-          node --check panel/analytics.js
-          node --check panel/panel.js
-          node --check panel/modules/tasks.js
+          while IFS= read -r -d '' file; do
+            node --check "$file"
+          done < <(find panel -type f -name '*.js' -print0)
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Audit Python dependencies
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          pip-audit -r requirements.txt
