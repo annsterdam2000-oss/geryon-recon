@@ -8,6 +8,9 @@ import requests
 
 
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
+DISCORD_INCLUDE_DETAILS = os.environ.get(
+    "GERYON_DISCORD_INCLUDE_DETAILS", "false"
+).strip().lower() in {"1", "true", "yes", "on"}
 
 
 # Цвета для embed (Discord использует десятичные значения)
@@ -63,8 +66,19 @@ def _notify_task_done(task: dict):
     result = task.get("result", {}) or {}
 
     color = COLOR_DONE if status == "done" else COLOR_FAILED
-
     icon = "✅" if status == "done" else "❌"
+
+    if not DISCORD_INCLUDE_DETAILS:
+        # Targets and module output can contain email addresses, phone numbers,
+        # names, GPS coordinates or other sensitive information.
+        send_discord_embed(
+            title=f"{icon} {task_type}: task {task.get('task_id', '?')}",
+            description="Подробности и исходная цель скрыты настройкой приватности.",
+            fields=[{"name": "Статус", "value": status, "inline": True}],
+            color=color,
+        )
+        return
+
     title = f"{icon} {task_type}: {target}"
     if status == "failed":
         title = f"❌ {task_type}: {target} — failed"
