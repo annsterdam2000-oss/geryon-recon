@@ -1,5 +1,6 @@
 """Сквозные HTTP-проверки протокола 2.0."""
 
+import asyncio
 import importlib
 import importlib.util
 import os
@@ -191,7 +192,7 @@ def test_legacy_result_duplicate_gets_positive_acknowledgement(monkeypatch):
         result={"records": [{"type": "A", "value": "93.184.216.34"}]},
     )
 
-    first = __import__("asyncio").run(agent_routes.result(request))
+    first = asyncio.run(agent_routes.result(request))
     second = __import__("asyncio").run(agent_routes.result(request))
 
     assert first == {"ok": True, "duplicate": False}
