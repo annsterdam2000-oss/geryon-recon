@@ -1,6 +1,9 @@
 """Task lifecycle API tests."""
 
 import asyncio
+
+import pytest
+from fastapi import HTTPException
 import os
 import sys
 from pathlib import Path
@@ -118,3 +121,42 @@ def test_composite_retry_requeues_only_failed_children(monkeypatch):
     assert TASKS["child-done"]["status"] == "done"
     assert TASKS["parent"]["status"] == "pending"
     assert TASKS["parent"]["events"][-1]["event"] == "task:retry_requested"
+
+
+
+def test_composite_retry_validates_all_attempt_limits_before_mutating_children(monkeypatch):
+    patch_side_effects(monkeypatch)
+    TASKS["parent"] = {
+        "task_id": "parent",
+        "task_type": "username",
+        "target": "sample",
+        "status": "done",
+        "subtasks": ["child-retryable", "child-maxed"],
+    }
+    TASKS["child-retryable"] = {
+        "task_id": "child-retryable",
+        "task_type": "http_check",
+        "target": "sample",
+        "status": "failed",
+        "attempt": 2,
+        "max_attempts": 3,
+        "parent_id": "parent",
+    }
+    TASKS["child-maxed"] = {
+        "task_id": "child-maxed",
+        "task_type": "http_check",
+        "target": "sample",
+        "status": "failed",
+        "attempt": 100,
+        "max_attempts": 100,
+        "parent_id": "parent",
+    }
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(v2.retry_task("parent"))
+
+    assert exc.value.status_code == 409
+    assert TASKS["child-retryable"]["status"] == "failed"
+    assert TASKS["child-retryable"]["attempt"] == 2
+    assert TASKS["child-maxed"]["status"] == "failed"
+    assert TASKS["parent"]["status"] == "done"
