@@ -162,3 +162,45 @@ def test_agent_retries_after_unacknowledged_result_without_renewing_lease(
     assert client.next_calls == 2
     assert client.heartbeat_calls == 2
     assert sleep_values[0] == agent_entrypoint.TASK_LEASE_SECONDS + 0.5
+
+
+def test_legacy_task_delivery_failure_is_reported(agent_entrypoint, monkeypatch):
+    class LegacyClient:
+        def send_result(self, *_args):
+            return False
+
+    monkeypatch.setitem(
+        agent_entrypoint.MODULE_FUNCS,
+        "test_legacy_failure",
+        lambda _target: {"value": "ok"},
+    )
+    task = {
+        "task_id": "legacy-unacked",
+        "task_type": "test_legacy_failure",
+        "target": "example.org",
+    }
+
+    assert agent_entrypoint.handle_task(LegacyClient(), task) is False
+
+
+def test_legacy_agent_stops_after_unacknowledged_result(agent_entrypoint, monkeypatch):
+    class FakeClient:
+        protocol_version = "1"
+
+        def __init__(self, *_args):
+            self.heartbeat_calls = 0
+
+        def register(self):
+            return "agent-legacy"
+
+        def heartbeat(self):
+            self.heartbeat_calls += 1
+            return {"task": {"task_id": "legacy-unacked"}}
+
+    client = FakeClient()
+    monkeypatch.setattr(agent_entrypoint, "ServerClient", lambda *_args: client)
+    monkeypatch.setattr(agent_entrypoint, "handle_task", lambda *_args: False)
+
+    agent_entrypoint.agent_loop()
+
+    assert client.heartbeat_calls == 1
