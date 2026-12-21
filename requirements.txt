@@ -1,5 +1,5 @@
 # OSINT Panel — зависимости
-# Python 3.10+
+# Python 3.11+
 
 # --- Core ---
 fastapi==0.133.1
