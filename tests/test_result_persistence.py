@@ -197,3 +197,25 @@ def test_store_prunes_results_for_tasks_that_were_already_deleted(tmp_path):
     assert store.delete_orphaned_results() == 1
     assert store.list_for_task(retained.task_id) == [retained]
     assert store.list_for_task("deleted-task") == []
+
+
+def test_store_size_results_counts_utf8_bytes_not_unicode_characters(tmp_path):
+    import json
+
+    store = SQLiteResultStore(tmp_path / "utf8-payload-size.sqlite3")
+    store.initialize()
+    result = make_result(target="unicode.example")
+    result.data = {"label": "Ж" * 100}
+    store.save(result)
+
+    serialized = json.dumps(
+        result.model_dump(mode="json"),
+        ensure_ascii=False,
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    expected_bytes = len(serialized.encode("utf-8"))
+
+    assert len(serialized) < expected_bytes
+    assert store.size_results() == expected_bytes
