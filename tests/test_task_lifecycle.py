@@ -41,3 +41,19 @@ def test_pending_task_cannot_be_manually_retried():
     task = {"task_id": "task-4", "status": "pending"}
     with pytest.raises(TaskTransitionError):
         prepare_task_retry(task)
+
+
+def test_retry_rejects_attempt_counter_overflow_without_mutating_task():
+    task = {
+        "task_id": "task-5",
+        "status": "failed",
+        "attempt": 100,
+        "max_attempts": 100,
+        "error": "lease expired",
+    }
+    before = dict(task)
+
+    with pytest.raises(TaskTransitionError, match="counter has reached its maximum"):
+        prepare_task_retry(task, max_attempts=100)
+
+    assert task == before
