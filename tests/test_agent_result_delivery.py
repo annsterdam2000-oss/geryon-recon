@@ -205,3 +205,43 @@ def test_legacy_agent_stops_after_unacknowledged_result(agent_entrypoint, monkey
     agent_entrypoint.agent_loop()
 
     assert client.heartbeat_calls == 1
+
+
+def test_agent_reregisters_when_server_forgets_agent(agent_entrypoint, monkeypatch):
+    class StopLoop(Exception):
+        pass
+
+    class FakeClient:
+        protocol_version = "1"
+
+        def __init__(self, *_args):
+            self.register_calls = 0
+            self.heartbeat_calls = 0
+
+        def register(self):
+            self.register_calls += 1
+            return "agent-new"
+
+        def heartbeat(self):
+            self.heartbeat_calls += 1
+            if self.heartbeat_calls == 1:
+                raise agent_entrypoint.AgentRegistrationError("unknown bot")
+            return {"task": None}
+
+    client = FakeClient()
+    monkeypatch.setattr(agent_entrypoint, "ServerClient", lambda *_args: client)
+    sleep_calls = 0
+
+    def fake_sleep(_seconds):
+        nonlocal sleep_calls
+        sleep_calls += 1
+        if sleep_calls == 2:
+            raise StopLoop
+
+    monkeypatch.setattr(agent_entrypoint.time, "sleep", fake_sleep)
+
+    with pytest.raises(StopLoop):
+        agent_entrypoint.agent_loop()
+
+    assert client.register_calls == 2
+    assert client.heartbeat_calls == 2
