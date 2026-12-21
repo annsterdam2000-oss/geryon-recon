@@ -27,7 +27,7 @@ router = APIRouter()
 
 @router.post("/register", dependencies=[Depends(verify_token)])
 async def register(req: RegisterReq):
-    bot_id = str(uuid.uuid4())[:8]
+    bot_id = uuid.uuid4().hex
     meepo_num = next_meepo_num()
     agent_name = f"Meepo {meepo_num}"
 
