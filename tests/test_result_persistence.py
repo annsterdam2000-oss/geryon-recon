@@ -190,9 +190,10 @@ def test_store_prunes_results_for_tasks_that_were_already_deleted(tmp_path):
         )
         connection.execute(
             "INSERT INTO tasks (task_id, data) VALUES (?, ?)",
-            ("task-1", "{}"),
+            (retained.task_id, "{}"),
         )
+        connection.commit()
 
     assert store.delete_orphaned_results() == 1
-    assert store.list_for_task("task-1") == [retained]
+    assert store.list_for_task(retained.task_id) == [retained]
     assert store.list_for_task("deleted-task") == []
