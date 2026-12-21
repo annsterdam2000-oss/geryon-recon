@@ -71,7 +71,7 @@ export function renderUsernameResult(r, subtasksFull) {
                 <td class="us-status">${escapeHtml(status)}${codeLabel} ${err}</td>
                 <td class="us-url">${link}</td>
             </tr>
-        `;        `;
+        `;
     }).join("");
 
     parts.push(`
