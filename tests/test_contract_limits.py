@@ -31,3 +31,27 @@ def test_legacy_result_data_has_a_size_limit():
 def test_agent_hardware_payload_has_a_size_limit(model):
     with pytest.raises(ValidationError, match="16 KB"):
         model(hardware={"payload": "x" * 17_000})
+
+
+@pytest.mark.parametrize(
+    ("field", "limit"),
+    [("hostname", 255), ("os", 128), ("user", 128)],
+)
+def test_agent_registration_metadata_has_field_limits(field, limit):
+    with pytest.raises(ValidationError):
+        RegisterReq(**{field: "x" * (limit + 1)})
+
+
+def test_non_json_hardware_payload_is_rejected_as_validation_error():
+    with pytest.raises(ValidationError, match="JSON serializable"):
+        HeartbeatReq(hardware={"unsupported": object()})
+
+
+def test_non_json_legacy_result_is_rejected_as_validation_error():
+    with pytest.raises(ValidationError, match="JSON serializable"):
+        ResultReq(
+            task_id="task-1",
+            bot_id="agent-1",
+            status="done",
+            result={"unsupported": object()},
+        )
