@@ -85,10 +85,12 @@ def request_public_http(
     """
     if method not in {"GET", "HEAD"}:
         raise ValueError("only GET and HEAD are supported")
-    if max_bytes < 0:
-        raise ValueError("max_bytes cannot be negative")
+    if not isinstance(max_bytes, int) or max_bytes < 0 or max_bytes > 20 * 1024 * 1024:
+        raise ValueError("max_bytes must be between 0 and 20 MiB")
+    if not isinstance(url, str) or not url.strip() or len(url) > 4096:
+        raise ValueError("URL must contain 1-4096 characters")
 
-    parsed = urlsplit((url or "").strip())
+    parsed = urlsplit(url.strip())
     scheme = parsed.scheme.lower()
     if scheme not in {"http", "https"} or not parsed.hostname:
         raise ValueError("URL must use http or https and include a hostname")
@@ -100,7 +102,8 @@ def request_public_http(
     host = normalize_public_host(parsed.hostname)
     default_port = 443 if scheme == "https" else 80
     try:
-        port = parsed.port or default_port
+        explicit_port = parsed.port
+        port = explicit_port if explicit_port is not None else default_port
     except ValueError as exc:
         raise ValueError("invalid URL port") from exc
     if port != default_port:
