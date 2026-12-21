@@ -303,3 +303,23 @@ class SQLiteResultStore:
         with self._connection() as connection:
             row = connection.execute(query, parameters).fetchone()
         return int(row["total_bytes"])
+
+    def delete_for_tasks(self, task_ids: list[str]) -> int:
+        """Delete canonical results for one or more removed tasks."""
+        if not task_ids:
+            return 0
+        unique_ids = list(dict.fromkeys(task_ids))
+        placeholders = ",".join("?" for _ in unique_ids)
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                f"DELETE FROM results WHERE task_id IN ({placeholders})",
+                unique_ids,
+            )
+            deleted = cursor.rowcount
+            connection.commit()
+        return int(deleted)
+
+    def delete_for_task(self, task_id: str) -> int:
+        """Delete canonical results for a single task."""
+        return self.delete_for_tasks([task_id])
