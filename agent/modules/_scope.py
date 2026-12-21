@@ -4,8 +4,12 @@ Use these modules only on systems/domains you own or are explicitly
 authorized to assess. Connections must use the exact public IP addresses
 validated for the hostname, rather than resolving the hostname again.
 """
+import http.client
 import ipaddress
 import socket
+import ssl
+from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 
 def normalize_public_host(value: str) -> str:
@@ -67,12 +71,6 @@ def resolve_public_addresses(host: str) -> tuple:
 # Network requests to user-supplied URLs must use the exact addresses validated
 # above. http.client is used deliberately: it does not follow redirects and lets
 # us connect to an IP while preserving the original Host header and TLS SNI.
-import http.client
-import ssl
-from dataclasses import dataclass
-from urllib.parse import urlsplit
-
-
 @dataclass(frozen=True)
 class PublicHTTPResponse:
     status_code: int
@@ -125,6 +123,8 @@ def request_public_http(
     if max_bytes < 0 or max_bytes > 20 * 1024 * 1024:
         raise ValueError("invalid response size limit")
 
+    if not isinstance(url, str) or len(url) > 4096:
+        raise ValueError("URL must be a string no longer than 4096 characters")
     parsed = urlsplit(url)
     scheme = parsed.scheme.lower()
     if scheme not in {"http", "https"} or not parsed.hostname:
@@ -136,7 +136,8 @@ def request_public_http(
 
     try:
         host = normalize_public_host(parsed.hostname)
-        port = parsed.port or (443 if scheme == "https" else 80)
+        explicit_port = parsed.port
+        port = explicit_port if explicit_port is not None else (443 if scheme == "https" else 80)
     except ValueError as exc:
         raise ValueError("invalid public HTTP target") from exc
     if port not in {80, 443, 8080}:
@@ -148,6 +149,8 @@ def request_public_http(
     path = parsed.path or "/"
     if parsed.query:
         path += "?" + parsed.query
+    if any(ord(char) < 32 or ord(char) == 127 for char in path):
+        raise ValueError("URL path contains control characters")
     request_headers = {
         "Host": f"[{host}]" if ":" in host else host,
         "Connection": "close",
@@ -158,7 +161,12 @@ def request_public_http(
     for key, value in (headers or {}).items():
         if not isinstance(key, str) or not isinstance(value, str):
             raise ValueError("HTTP headers must be strings")
-        if key.casefold() == "host" or any(c in key + value for c in "\\r\\n"):
+        if (
+            not key
+            or any(not (char.isascii() and (char.isalnum() or char in "-_")) for char in key)
+            or key.casefold() in {"host", "connection", "content-length", "transfer-encoding"}
+            or any(c in value for c in "\\r\\n")
+        ):
             raise ValueError("invalid custom HTTP header")
         request_headers[key] = value
 
