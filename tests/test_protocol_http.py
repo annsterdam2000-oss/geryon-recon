@@ -30,7 +30,7 @@ server_spec.loader.exec_module(server_module)
 from state import BOTS, TASKS  # noqa: E402
 from routes import v2  # noqa: E402
 from routes import agent as agent_routes  # noqa: E402
-from models import ResultReq  # noqa: E402
+from models import RegisterReq, ResultReq  # noqa: E402
 from geryon_core.legacy import legacy_result_to_envelope  # noqa: E402
 from uuid import NAMESPACE_URL, uuid5  # noqa: E402
 
@@ -359,3 +359,67 @@ def test_v2_task_cannot_be_completed_through_legacy_result_endpoint():
     assert response["ok"] is False
     assert "v2 result endpoint" in response["error"]
     assert TASKS["v2-task"]["status"] == "running"
+
+
+
+def test_v2_registration_issues_unique_token_and_persists_only_hash(monkeypatch):
+    BOTS.clear()
+    TASKS.clear()
+    monkeypatch.setattr(agent_routes, "next_meepo_num", lambda: 7)
+    monkeypatch.setattr(agent_routes.db, "save_bot", lambda _bot: None)
+    monkeypatch.setattr(agent_routes, "bots_snapshot", lambda: [])
+
+    async def no_broadcast(_message):
+        return None
+
+    monkeypatch.setattr(agent_routes, "broadcast", no_broadcast)
+    response = asyncio.run(agent_routes.register(RegisterReq(
+        hostname="test-host",
+        os="Linux",
+        user="",
+        modules=["domain"],
+        protocol_version="2",
+        agent_version="2.0.0-dev",
+        module_versions={"domain": "legacy-1.x"},
+        capabilities=["task-envelope-v2"],
+    )))
+
+    agent_id = response["bot_id"]
+    issued_token = response["agent_token"]
+    assert isinstance(issued_token, str) and len(issued_token) >= 40
+    assert BOTS[agent_id]["api_token_hash"] == hashlib.sha256(issued_token.encode("utf-8")).hexdigest()
+    assert issued_token not in str(BOTS[agent_id])
+    assert "api_token_hash" not in str(agent_routes.bots_snapshot())
+
+
+def test_v2_heartbeat_rejects_shared_key_and_accepts_agent_key(monkeypatch):
+    BOTS.clear()
+    TASKS.clear()
+    agent_secret = "heartbeat-agent-secret-issued-once"
+    BOTS["heartbeat-agent"] = {
+        "api_token_hash": hashlib.sha256(agent_secret.encode("utf-8")).hexdigest(),
+        "protocol_version": "2",
+        "hostname": "test-host",
+        "info": {},
+        "modules": ["domain"],
+        "module_versions": {"domain": "legacy-1.x"},
+        "current_task": None,
+        "last_seen": time.time(),
+    }
+    monkeypatch.setattr(agent_routes.db, "save_bot", lambda _bot: None)
+    monkeypatch.setattr(agent_routes, "bots_snapshot", lambda: [])
+    monkeypatch.setattr(agent_routes, "tasks_snapshot", lambda: [])
+
+    async def no_broadcast(_message):
+        return None
+
+    monkeypatch.setattr(agent_routes, "broadcast", no_broadcast)
+    shared_headers = {"X-API-Key": "protocol-test-token-0123456789abcdef"}
+    agent_headers = {"X-API-Key": agent_secret}
+
+    with TestClient(server_module.app) as client:
+        rejected = client.post("/heartbeat/heartbeat-agent", headers=shared_headers)
+        assert rejected.status_code == 401
+        accepted = client.post("/heartbeat/heartbeat-agent", headers=agent_headers)
+        assert accepted.status_code == 200
+        assert accepted.json()["ok"] is True
