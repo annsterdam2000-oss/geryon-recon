@@ -152,3 +152,39 @@ def test_heartbeat_detects_agent_removed_from_server(monkeypatch, client_module)
 
     with pytest.raises(client_module.AgentRegistrationError):
         client.heartbeat()
+
+
+def test_hardware_telemetry_is_throttled_to_thirty_seconds(monkeypatch, client_module):
+    calls = []
+    posts = []
+    clock = {"now": 100.0}
+
+    monkeypatch.setattr(client_module.time, "monotonic", lambda: clock["now"])
+    monkeypatch.setattr(client_module.sysinfo, "collect", lambda: calls.append("collect") or {"cpu": 1})
+
+    class Response:
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"ok": True}
+
+    monkeypatch.setattr(
+        client_module.requests,
+        "post",
+        lambda *_args, **kwargs: posts.append(kwargs) or Response(),
+    )
+    client = client_module.ServerClient("http://localhost:5555", ["domain"])
+    client.bot_id = "agent-1"
+    client.get_info()
+
+    clock["now"] = 102.0
+    client.heartbeat()
+    clock["now"] = 131.0
+    client.heartbeat()
+
+    assert calls == ["collect", "collect"]
+    assert posts[0]["json"] is None
+    assert posts[1]["json"] == {"hardware": {"cpu": 1}}
