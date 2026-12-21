@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-os.environ.setdefault("GERYON_API_TOKEN", "protocol-test-token")
+os.environ.setdefault("GERYON_API_TOKEN", "protocol-test-token-0123456789abcdef")
 ROOT = Path(__file__).resolve().parents[1]
 SERVER_DIR = ROOT / "server"
 if str(SERVER_DIR) not in sys.path:
@@ -85,7 +85,7 @@ def test_http_protocol_v2_task_to_canonical_result(monkeypatch):
         "bot_id": None,
     }
 
-    headers = {"X-API-Key": "protocol-test-token"}
+    headers = {"X-API-Key": "protocol-test-token-0123456789abcdef"}
     with TestClient(server_module.app) as client:
         unauthorized = client.post("/api/v2/agents/agent-http/tasks/next")
         assert unauthorized.status_code == 401
