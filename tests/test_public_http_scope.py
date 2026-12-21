@@ -83,3 +83,17 @@ def test_domain_module_rejects_private_targets_before_network_calls():
 
     result = module_domain("127.0.0.1")
     assert result["error"] == "target must be a public IP address"
+
+
+def test_public_http_enforces_url_and_response_size_limits(monkeypatch):
+    monkeypatch.setattr(
+        _scope,
+        "resolve_public_addresses",
+        lambda host: (_ for _ in ()).throw(AssertionError("DNS must not run")),
+    )
+    with pytest.raises(ValueError, match="1-4096"):
+        _scope.request_public_http("http://example.test/" + "a" * 4090)
+    with pytest.raises(ValueError, match="20 MiB"):
+        _scope.request_public_http("http://example.test/", max_bytes=20 * 1024 * 1024 + 1)
+    with pytest.raises(ValueError, match="non-standard"):
+        _scope.request_public_http("http://example.test:0/")
