@@ -233,7 +233,7 @@ def test_legacy_result_recovers_canonical_row_after_restart(monkeypatch):
         "attempt": 1,
     }
 
-    response = __import__("asyncio").run(agent_routes.result(ResultReq(
+    response = asyncio.run(agent_routes.result(ResultReq(
         task_id="recovered-task",
         bot_id="replacement-agent",
         status="done",
@@ -275,7 +275,7 @@ def test_legacy_retry_uses_a_new_result_identity_for_each_attempt(monkeypatch):
         "attempt": 2,
     }
 
-    response = __import__("asyncio").run(agent_routes.result(ResultReq(
+    response = asyncio.run(agent_routes.result(ResultReq(
         task_id="retry-task",
         bot_id="retry-agent",
         status="done",
