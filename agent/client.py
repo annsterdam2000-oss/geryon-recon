@@ -155,7 +155,7 @@ class ServerClient:
             headers=self.headers,
             timeout=10,
         )
-        if r.status_code == 401 and self.protocol_version == "2":
+        if r.status_code == 401 and getattr(self, "protocol_version", "1") == "2":
             raise AgentRegistrationError("server rejected this agent credential; registering a fresh agent")
         if r.status_code in {401, 403}:
             raise AgentAuthenticationError("Server rejected the configured API token")
