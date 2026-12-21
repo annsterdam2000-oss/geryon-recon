@@ -8,6 +8,7 @@ import sys
 import time
 from pathlib import Path
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 os.environ.setdefault("GERYON_API_TOKEN", "protocol-test-token-0123456789abcdef")
@@ -296,7 +297,7 @@ def test_result_listing_rejects_pages_over_the_response_byte_budget(monkeypatch)
     monkeypatch.setattr(v2, "MAX_RESULT_PAGE_BYTES", 1)
     monkeypatch.setattr(store, "size_results", lambda **_filters: 2)
 
-    with pytest.raises(Exception) as exc:
+    with pytest.raises(HTTPException) as exc:
         asyncio.run(v2.list_results(limit=100, offset=0))
 
     assert getattr(exc.value, "status_code", None) == 413
