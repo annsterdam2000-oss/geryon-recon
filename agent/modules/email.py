@@ -49,6 +49,7 @@ def module_email(target: str | ModuleContext) -> dict:
             timeout=8,
             headers={"User-Agent": "Geryon-Recon/2.0"},
             stream=True,
+            allow_redirects=False,
         )
         status_code = r.status_code
         r.close()
