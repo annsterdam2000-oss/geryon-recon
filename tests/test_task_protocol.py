@@ -276,3 +276,41 @@ def test_late_heartbeat_cannot_resurrect_expired_lease(monkeypatch):
     assert TASKS["task-late"]["attempt"] == 2
     assert TASKS["task-late"]["bot_id"] is None
     assert BOTS["agent-late"]["current_task"] is None
+
+
+def test_v2_heartbeat_renews_lease_only_when_half_life_is_reached(monkeypatch):
+    saved_tasks = []
+    monkeypatch.setattr(agent_routes.time, "time", lambda: 1000.0)
+    monkeypatch.setattr(agent_routes.db, "save_bot", lambda _bot: None)
+    monkeypatch.setattr(agent_routes.db, "save_task", lambda task: saved_tasks.append(task.copy()))
+    monkeypatch.setattr(agent_routes, "_LAST_BOT_PERSIST", {})
+    monkeypatch.setattr(agent_routes, "recompute_parents", lambda: None)
+    monkeypatch.setattr(agent_routes, "bots_snapshot", lambda: [])
+    monkeypatch.setattr(agent_routes, "tasks_snapshot", lambda: [])
+
+    async def no_broadcast(_message):
+        return None
+
+    monkeypatch.setattr(agent_routes, "broadcast", no_broadcast)
+    BOTS["agent-renew"] = {
+        "protocol_version": "2",
+        "last_seen": 1000.0,
+        "current_task": "task-renew",
+    }
+    TASKS["task-renew"] = {
+        "task_id": "task-renew",
+        "status": "running",
+        "bot_id": "agent-renew",
+        "attempt": 1,
+        "max_attempts": 3,
+        "lease_expires_at": 1100.0,
+    }
+
+    asyncio.run(agent_routes.heartbeat("agent-renew"))
+    assert TASKS["task-renew"]["lease_expires_at"] == 1100.0
+    assert saved_tasks == []
+
+    TASKS["task-renew"]["lease_expires_at"] = 1050.0
+    asyncio.run(agent_routes.heartbeat("agent-renew"))
+    assert TASKS["task-renew"]["lease_expires_at"] == 1120.0
+    assert len(saved_tasks) == 1
