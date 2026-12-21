@@ -76,3 +76,19 @@ def test_non_finite_numbers_are_rejected_in_result_json():
             status="done",
             result={"not_a_json_number": float("inf")},
         )
+
+
+
+def test_recursive_result_payload_is_rejected_cleanly():
+    cyclic = {}
+    cyclic["self"] = cyclic
+
+    with pytest.raises(ValidationError, match="JSON serializable"):
+        ResultEnvelope(
+            task_id="task-1",
+            agent_id="agent-1",
+            module="domain",
+            status="success",
+            target=TargetRef(type="domain", value="example.org"),
+            data=cyclic,
+        )
