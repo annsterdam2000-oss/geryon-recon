@@ -1,6 +1,8 @@
 # server/config.py
 # ☄ Zeus' thunder — timeouts, retries, the laws of the server.
 import os
+import math
+from collections import Counter
 from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv()
@@ -42,19 +44,34 @@ if not 1 <= PORT <= 65535:
     raise RuntimeError("GERYON_PORT должен быть в диапазоне 1..65535")
 
 # --- Секретный ключ для API ---
+_PLACEHOLDER_API_TOKENS = {
+    "change_this_to_a_long_random_secret",
+    "replace_with_a_random_secret_at_least_32_characters",
+    "changeme",
+    "change-me",
+    "secret",
+    "password",
+    "your_api_token_here",
+}
+
+
+def _is_strong_api_token(value: str | None) -> bool:
+    if not value or len(value) < 32 or value.casefold() in _PLACEHOLDER_API_TOKENS:
+        return False
+    if any(character.isspace() for character in value):
+        return False
+    frequencies = Counter(value)
+    if len(frequencies) < 12:
+        return False
+    entropy = -sum(
+        (count / len(value)) * math.log2(count / len(value))
+        for count in frequencies.values()
+    )
+    return entropy >= 3.5
+
+
 API_TOKEN = os.getenv("GERYON_API_TOKEN")
-if (
-    not API_TOKEN
-    or API_TOKEN in {
-        "change_this_to_a_long_random_secret",
-        "REPLACE_WITH_A_RANDOM_SECRET_AT_LEAST_32_CHARACTERS",
-        "changeme",
-        "change-me",
-        "secret",
-        "password",
-    }
-    or len(API_TOKEN) < 32
-):
+if not _is_strong_api_token(API_TOKEN):
     raise RuntimeError(
         "Задай GERYON_API_TOKEN длиной не менее 32 символов "
         "в переменных окружения или файле server/.env."
