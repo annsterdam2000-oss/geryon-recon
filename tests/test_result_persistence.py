@@ -173,3 +173,26 @@ def test_store_deletes_results_for_multiple_removed_tasks(tmp_path):
     assert store.list_for_task("task-1") == []
     assert store.list_for_task("child-task") == []
     assert store.list_for_task("unrelated-task") == [unrelated_result]
+
+
+def test_store_prunes_results_for_tasks_that_were_already_deleted(tmp_path):
+    store = SQLiteResultStore(tmp_path / "orphan-prune.sqlite3")
+    store.initialize()
+    retained = make_result(target="retained.example")
+    orphaned = make_result(target="deleted.example")
+    orphaned.task_id = "deleted-task"
+    store.save(retained)
+    store.save(orphaned)
+
+    with store._connection() as connection:
+        connection.execute(
+            "CREATE TABLE tasks (task_id TEXT PRIMARY KEY, data TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO tasks (task_id, data) VALUES (?, ?)",
+            ("task-1", "{}"),
+        )
+
+    assert store.delete_orphaned_results() == 1
+    assert store.list_for_task("task-1") == [retained]
+    assert store.list_for_task("deleted-task") == []
