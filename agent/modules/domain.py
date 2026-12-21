@@ -1,5 +1,6 @@
 # agent/modules/domain.py
 """Public-domain inventory with DNS-pinned, bounded HTTP checks."""
+import json
 import socket
 import ssl
 import time
@@ -75,10 +76,20 @@ def module_domain(target: str) -> dict:
             timeout=15,
             headers={"User-Agent": "Geryon-Recon/2.0"},
             allow_redirects=False,
+            stream=True,
         )
         if response.status_code == 200:
             names = set()
-            payload = response.json()
+            chunks = []
+            size = 0
+            for chunk in response.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                size += len(chunk)
+                if size > 5 * 1024 * 1024:
+                    raise ValueError("crt.sh response exceeds the 5 MB limit")
+                chunks.append(chunk)
+            payload = json.loads(b"".join(chunks))
             if isinstance(payload, list):
                 for entry in payload:
                     if not isinstance(entry, dict):
