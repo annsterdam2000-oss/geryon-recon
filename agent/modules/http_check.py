@@ -34,7 +34,7 @@ def module_http_check(task: dict) -> dict:
             "url": url.strip(),
             "status": status,
             "http_code": code,
-            "redirect": response.headers.get("Location"),
+            "redirect": response.headers.get("location"),
             "note": "Redirects are reported but never followed.",
         }
     except (OSError, TimeoutError):
