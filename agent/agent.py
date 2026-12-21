@@ -105,7 +105,13 @@ def handle_task(client: ServerClient, task: dict):
             )
             return False
     else:
-        client.send_result(task_id, status, result, error)
+        accepted = client.send_result(task_id, status, result, error)
+        if not accepted:
+            print(
+                f"[X] legacy result for {task_id} was not acknowledged; "
+                "stopping this agent to avoid re-running the same task"
+            )
+            return False
     return True
 
 
@@ -156,8 +162,8 @@ def agent_loop(fallback_name: str = "agent"):
                         continue
             else:
                 data = client.heartbeat()
-                if data.get("task"):
-                    handle_task(client, data["task"])
+                if data.get("task") and not handle_task(client, data["task"]):
+                    return
         except Exception as e:
             print(f"[{fallback_name}] [!] heartbeat failed: {e}")
         time.sleep(HEARTBEAT_INTERVAL)
