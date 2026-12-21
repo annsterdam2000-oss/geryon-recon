@@ -33,15 +33,24 @@ DB_PATH = Path(__file__).resolve().parent / "osint.db"
 # --- хост и порт сервера ---
 # 127.0.0.1 — только локально (безопасно везде)
 # 0.0.0.0   — доступен в локальной сети (дома, для панели с телефона)
-HOST = "0.0.0.0"
-PORT = 5555
+# Локальный bind по умолчанию. Для LAN-доступа явно задай GERYON_HOST=0.0.0.0
+# и ограничь подключение сетевым экраном.
+HOST = os.getenv("GERYON_HOST", "127.0.0.1")
+try:
+    PORT = int(os.getenv("GERYON_PORT", "5555"))
+except ValueError as exc:
+    raise RuntimeError("GERYON_PORT должен быть числом") from exc
+if not 1 <= PORT <= 65535:
+    raise RuntimeError("GERYON_PORT должен быть в диапазоне 1..65535")
 
 # --- Секретный ключ для API ---
-# Ключ обязателен: сервер не должен запускаться с известным значением по умолчанию.
 API_TOKEN = os.getenv("GERYON_API_TOKEN")
-
-if not API_TOKEN:
+if (
+    not API_TOKEN
+    or API_TOKEN == "change_this_to_a_long_random_secret"
+    or len(API_TOKEN) < 32
+):
     raise RuntimeError(
-        "Не задан GERYON_API_TOKEN. "
-        "Укажи API-ключ в переменных окружения или файле .env."
+        "Задай GERYON_API_TOKEN длиной не менее 32 символов "
+        "в переменных окружения или файле server/.env."
     )
