@@ -14,6 +14,11 @@ from dotenv import load_dotenv
 from modules import sysinfo
 
 AGENT_VERSION = "2.0.0-dev"
+
+
+class AgentRegistrationError(RuntimeError):
+    """Raised when the server no longer recognizes this agent ID."""
+
 AGENT_CAPABILITIES = ["heartbeat", "module-version-advertisement", "task-envelope-v2", "result-envelope-v2", "lease-renewal"]
 
 # Ищем .env в папке server, которая находится на уровень выше
@@ -31,9 +36,13 @@ class ServerClient:
         
         # Берем обязательный токен из переменной окружения
         api_token = os.getenv("GERYON_API_TOKEN")
-        if not api_token:
+        if (
+            not api_token
+            or api_token == "change_this_to_a_long_random_secret"
+            or len(api_token) < 32
+        ):
             raise RuntimeError(
-                "Не задан GERYON_API_TOKEN. Проверь файл server/.env."
+                "Задай GERYON_API_TOKEN длиной не менее 32 символов в server/.env."
             )
         self.headers = {"X-API-Key": api_token}
 
@@ -87,7 +96,10 @@ class ServerClient:
             timeout=10,
         )
         r.raise_for_status()
-        return r.json()
+        data = r.json()
+        if data.get("ok") is False and data.get("error") == "unknown bot":
+            raise AgentRegistrationError("server no longer recognizes this agent ID")
+        return data
 
 
     def next_task_v2(self):
@@ -98,6 +110,8 @@ class ServerClient:
             headers=self.headers,
             timeout=10,
         )
+        if response.status_code == 404:
+            raise AgentRegistrationError("server no longer recognizes this agent ID")
         response.raise_for_status()
         return response.json().get("task")
 
