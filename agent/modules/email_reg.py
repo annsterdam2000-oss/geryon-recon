@@ -27,7 +27,7 @@ def _find_holehe():
 
 def module_email_reg(target: str) -> dict:
     target = target.strip()
-    if len(target) > 254 or not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", target):
+    if len(target) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", target):
         return {"error": "invalid email syntax"}
 
     result = {
@@ -58,8 +58,8 @@ def module_email_reg(target: str) -> dict:
     except Exception as exc:
         return {"error": f"holehe call failed: {type(exc).__name__}"}
 
-    output = (proc.stdout or "") + "\\n" + (proc.stderr or "")
-    line_re = re.compile(r"^\\s*\\[([+\\-x])\\]\\s+([a-zA-Z0-9._\\-]+)", re.MULTILINE)
+    output = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    line_re = re.compile(r"^\s*\[([+\-x])\]\s+([a-zA-Z0-9._\-]+)", re.MULTILINE)
 
     def add_unique(key: str, site: str) -> None:
         if site in IGNORE_SITES or "." not in site:
@@ -76,7 +76,7 @@ def module_email_reg(target: str) -> dict:
         elif marker == "x":
             add_unique("rate_limited", site)
 
-    checked = re.search(r"(\\d+)\\s+websites?\\s+checked", output, re.IGNORECASE)
+    checked = re.search(r"(\d+)\s+websites?\s+checked", output, re.IGNORECASE)
     result["total_checked"] = int(checked.group(1)) if checked else sum(
         len(result[key]) for key in ("registered", "not_registered", "rate_limited")
     )
