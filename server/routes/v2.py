@@ -187,6 +187,10 @@ async def submit_agent_result(agent_id: str, result: ResultEnvelope):
         raise HTTPException(status_code=404, detail="Unknown task")
     if task.get("status") in ("done", "failed"):
         if duplicate:
+            _clear_agent_task(agent_id, task["task_id"])
+            recompute_parents()
+            await broadcast({"type": "bots", "bots": bots_snapshot()})
+            await broadcast({"type": "tasks", "tasks": tasks_snapshot()})
             return {"ok": True, "duplicate": True}
         raise HTTPException(status_code=409, detail="Task already completed")
     if task.get("status") != "running" or task.get("bot_id") != agent_id:
@@ -297,6 +301,9 @@ async def retry_task(task_id: str):
             raise HTTPException(status_code=409, detail="Composite task has no failed or cancelled subtasks")
     else:
         retry_targets = [task]
+
+    if any(int(item.get("attempt", 1)) >= 100 for item in retry_targets):
+        raise HTTPException(status_code=409, detail="Task attempt counter has reached its maximum")
 
     for item in retry_targets:
         current_attempt = int(item.get("attempt", 1))
