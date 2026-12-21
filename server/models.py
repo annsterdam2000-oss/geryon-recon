@@ -10,7 +10,8 @@ def _validate_bounded_json(value, limit: int, label: str):
     except (TypeError, ValueError, RecursionError) as exc:
         raise ValueError(f"{label} must be JSON serializable") from exc
     if size > limit:
-        raise ValueError(f"{label} exceeds the {limit} byte limit")
+        limit_label = {16_384: "16 KB", 1_000_000: "1 MB"}.get(limit, f"{limit} bytes")
+        raise ValueError(f"{label} exceeds the {limit_label} limit")
     return value
 
 
