@@ -8,6 +8,7 @@ from logic import cleanup, create_composite_task, create_simple_task
 from geryon_core.task_lifecycle import transition_task
 from deps import verify_token
 from module_catalog import MODULE_CATALOG
+from result_store import result_store
 import db
 
 
@@ -86,6 +87,14 @@ async def remove_task(task_id: str):
     if task_id not in TASKS:
         return {"ok": False, "error": "unknown task"}
     t = TASKS[task_id]
+    result_task_ids = [task_id]
+    if is_parent(t):
+        result_task_ids.extend(
+            sid for sid in t["subtasks"] if sid in TASKS
+        )
+    # Removing a task is a data-deletion action, so clear canonical result
+    # rows as well as the legacy task rows.
+    result_store.delete_for_tasks(result_task_ids)
     if is_parent(t):
         for sid in t["subtasks"]:
             if sid in TASKS:
