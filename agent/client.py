@@ -20,6 +20,11 @@ AGENT_VERSION = "2.0.0-dev"
 class AgentRegistrationError(RuntimeError):
     """Raised when the server no longer recognizes this agent ID."""
 
+
+class AgentAuthenticationError(RuntimeError):
+    """Raised when the server rejects the configured API key."""
+
+
 AGENT_CAPABILITIES = ["heartbeat", "module-version-advertisement", "task-envelope-v2", "result-envelope-v2", "lease-renewal"]
 
 # Ищем .env в папке server, которая находится на уровень выше
@@ -92,10 +97,14 @@ class ServerClient:
                 return self.bot_id
             except requests.HTTPError as exc:
                 status = exc.response.status_code if exc.response is not None else None
+                if status in {401, 403}:
+                    raise AgentAuthenticationError(
+                        "Agent registration rejected the API token; update server/.env."
+                    ) from exc
                 if status is not None and 400 <= status < 500:
                     raise RuntimeError(
                         f"Agent registration rejected (HTTP {status}); "
-                        "check the API token and advertised module versions."
+                        "check the advertised module versions."
                     ) from exc
                 print(f"[!] register failed: {exc}, retry in 3s")
                 time.sleep(3)
@@ -117,6 +126,8 @@ class ServerClient:
             headers=self.headers,
             timeout=10,
         )
+        if r.status_code in {401, 403}:
+            raise AgentAuthenticationError("Server rejected the agent API token")
         r.raise_for_status()
         data = r.json()
         if data.get("ok") is False and data.get("error") == "unknown bot":
@@ -134,6 +145,8 @@ class ServerClient:
         )
         if response.status_code == 404:
             raise AgentRegistrationError("server no longer recognizes this agent ID")
+        if response.status_code in {401, 403}:
+            raise AgentAuthenticationError("Server rejected the agent API token")
         response.raise_for_status()
         return response.json().get("task")
 
@@ -175,6 +188,10 @@ class ServerClient:
                     headers=self.headers,
                     timeout=15,
                 )
+                if response.status_code in {401, 403}:
+                    raise AgentAuthenticationError("Server rejected the agent API token")
+                if response.status_code == 404:
+                    raise AgentRegistrationError("server no longer recognizes this agent ID")
                 if 400 <= response.status_code < 500:
                     print(f"[!] canonical result rejected (HTTP {response.status_code}): {response.text[:500]}")
                     return False
@@ -185,6 +202,8 @@ class ServerClient:
                     return False
                 print(f"[+] canonical result {envelope['task_id']} accepted")
                 return True
+            except (AgentRegistrationError, AgentAuthenticationError):
+                raise
             except Exception as exc:
                 print(f"[!] canonical result upload failed ({attempt + 1}/5): {exc}")
                 if attempt < 4:
