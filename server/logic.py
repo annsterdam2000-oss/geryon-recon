@@ -117,44 +117,59 @@ def recompute_parents():
             
         # 2. Если задача только что завершилась, собираем результаты
         if new_status == "done" and t.get("status") != "done":
-            found_count = 0
+            counts = {
+                "found": 0,
+                "not_found": 0,
+                "unknown": 0,
+                "error": 0,
+                "cancelled": 0,
+            }
             results_list = []
-            
-            # Проходимся по каждой выполненной подзадаче
-            for s in subs:
-                site_name = s.get("site", "?")
-                sub_status = s.get("status", "?")
-                
-                # Проверяем, нашли ли мы ник на сайте. 
-                # (Агент должен присылать в result флаг "found", либо мы считаем "done" успехом)
-                is_found = False
-                if sub_status == "done":
-                    # Если агент присылает result с полем found, используем его.
-                    # Если нет — считаем, что раз статус done, то ник найден.
-                    res = s.get("result", {})
-                    if isinstance(res, dict):
-                        # http_check сообщает результат через status: found/not_found.
-                        # Старые результаты с булевым found тоже остаются совместимыми.
-                        if res.get("status") in ("found", "not_found"):
-                            is_found = res["status"] == "found"
-                        else:
-                            is_found = res.get("found") is True
-                        
-                if is_found:
-                    found_count += 1
-                    
+
+            for subtask in subs:
+                site_name = subtask.get("site", "?")
+                sub_status = subtask.get("status", "?")
+                module_result = subtask.get("result", {})
+                if not isinstance(module_result, dict):
+                    module_result = {}
+
+                if sub_status == "failed":
+                    result_status = "error"
+                elif sub_status == "cancelled":
+                    result_status = "cancelled"
+                elif sub_status == "done":
+                    reported = module_result.get("status")
+                    if reported in {"found", "not_found", "unknown"}:
+                        result_status = reported
+                    elif module_result.get("found") is True:
+                        result_status = "found"
+                    elif module_result.get("found") is False:
+                        result_status = "not_found"
+                    else:
+                        # A completed HTTP request with an unclassified status
+                        # is not evidence that the account is absent.
+                        result_status = "unknown"
+                else:
+                    result_status = "unknown"
+
+                counts[result_status] += 1
                 results_list.append({
                     "site": site_name,
-                    "status": "found" if is_found else "not_found",
-                    "error": s.get("error") if sub_status == "failed" else None
+                    "status": result_status,
+                    "error": (
+                        subtask.get("error") or module_result.get("error")
+                        if result_status == "error" else None
+                    ),
                 })
-            
-            # Складываем всё в родителя. 
-            # Структура полностью совпадает с тем, что ждет твой panel.js
+
             t["result"] = {
-                "found_count": found_count,
+                "found_count": counts["found"],
+                "not_found_count": counts["not_found"],
+                "unknown_count": counts["unknown"],
+                "error_count": counts["error"],
+                "cancelled_count": counts["cancelled"],
                 "total": len(subs),
-                "results": results_list
+                "results": results_list,
             }
             
         # 3. Сохраняем в БД, если статус изменился или мы только что собрали результат
