@@ -143,12 +143,14 @@ def test_agent_retries_after_unacknowledged_result_without_renewing_lease(
     monkeypatch.setattr(agent_entrypoint, "handle_task", lambda *_args: False)
 
     sleep_calls = 0
+    sleep_values = []
 
-    def fake_sleep(_seconds):
+    def fake_sleep(seconds):
         nonlocal sleep_calls
         sleep_calls += 1
-        # First sleep is the short lease-expiry grace period; second is the
-        # normal idle loop sleep, where we stop the otherwise infinite loop.
+        sleep_values.append(seconds)
+        # The first sleep must cover a full renewed lease, even though the
+        # TaskEnvelope's original deadline is already in the past.
         if sleep_calls == 2:
             raise StopLoop
 
@@ -159,3 +161,4 @@ def test_agent_retries_after_unacknowledged_result_without_renewing_lease(
 
     assert client.next_calls == 2
     assert client.heartbeat_calls == 2
+    assert sleep_values[0] == agent_entrypoint.TASK_LEASE_SECONDS + 0.5
