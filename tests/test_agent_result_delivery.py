@@ -86,6 +86,7 @@ def test_legacy_task_delivery_path_is_unchanged(agent_entrypoint, monkeypatch):
 
         def send_result(self, task_id, status, result, error):
             self.sent.append((task_id, status, result, error))
+            return True
 
     client = LegacyClient()
     monkeypatch.setitem(
