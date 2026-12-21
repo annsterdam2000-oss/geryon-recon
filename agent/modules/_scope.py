@@ -62,3 +62,140 @@ def resolve_public_addresses(host: str) -> tuple:
         str(address)
         for address in sorted(parsed, key=lambda item: (item.version, int(item)))
     )
+
+
+# Network requests to user-supplied URLs must use the exact addresses validated
+# above. http.client is used deliberately: it does not follow redirects and lets
+# us connect to an IP while preserving the original Host header and TLS SNI.
+import http.client
+import ssl
+from dataclasses import dataclass
+from urllib.parse import urlsplit, urlunsplit
+
+
+@dataclass(frozen=True)
+class PublicHTTPResponse:
+    status_code: int
+    headers: dict
+    content: bytes
+    url: str
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, host: str, port: int, address: str, timeout: float):
+        super().__init__(host, port=port, timeout=timeout)
+        self._validated_address = address
+
+    def connect(self):
+        self.sock = socket.create_connection(
+            (self._validated_address, self.port), self.timeout, self.source_address
+        )
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(
+        self, host: str, port: int, address: str, timeout: float,
+        context: ssl.SSLContext,
+    ):
+        super().__init__(host, port=port, timeout=timeout, context=context)
+        self._validated_address = address
+
+    def connect(self):
+        raw = socket.create_connection(
+            (self._validated_address, self.port), self.timeout, self.source_address
+        )
+        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+
+
+def request_public_http(
+    url: str,
+    *,
+    method: str = "GET",
+    timeout: float = 5,
+    max_bytes: int = 65536,
+    headers: dict | None = None,
+) -> PublicHTTPResponse:
+    """Make one bounded HTTP request to a validated public IP.
+
+    Redirects are returned to the caller, never followed automatically.
+    Only HTTP(S) on the standard web ports (80/443/8080) is accepted.
+    """
+    if method not in {"GET", "HEAD"}:
+        raise ValueError("only GET and HEAD are allowed")
+    if max_bytes < 0 or max_bytes > 20 * 1024 * 1024:
+        raise ValueError("invalid response size limit")
+
+    parsed = urlsplit(url)
+    scheme = parsed.scheme.lower()
+    if scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("URL must be absolute HTTP or HTTPS")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("URL credentials are not allowed")
+    if parsed.fragment:
+        raise ValueError("URL fragments are not allowed")
+
+    try:
+        host = normalize_public_host(parsed.hostname)
+        port = parsed.port or (443 if scheme == "https" else 80)
+    except ValueError as exc:
+        raise ValueError("invalid public HTTP target") from exc
+    if port not in {80, 443, 8080}:
+        raise ValueError("HTTP target port is not allowed")
+    if (scheme == "https" and port == 80) or (scheme == "http" and port == 443):
+        raise ValueError("URL scheme and port do not match")
+
+    addresses = resolve_public_addresses(host)
+    path = parsed.path or "/"
+    if parsed.query:
+        path += "?" + parsed.query
+    request_headers = {
+        "Host": f"[{host}]" if ":" in host else host,
+        "Connection": "close",
+        "User-Agent": "Geryon-Recon/2.0",
+    }
+    if port not in {80, 443}:
+        request_headers["Host"] += f":{port}"
+    for key, value in (headers or {}).items():
+        if not isinstance(key, str) or not isinstance(value, str):
+            raise ValueError("HTTP headers must be strings")
+        if key.casefold() == "host" or any(c in key + value for c in "\\r\\n"):
+            raise ValueError("invalid custom HTTP header")
+        request_headers[key] = value
+
+    last_error = None
+    for address in addresses:
+        connection = None
+        try:
+            if scheme == "https":
+                connection = _PinnedHTTPSConnection(
+                    host, port, address, timeout, ssl.create_default_context()
+                )
+            else:
+                connection = _PinnedHTTPConnection(host, port, address, timeout)
+            connection.request(method, path, headers=request_headers)
+            response = connection.getresponse()
+            declared = response.getheader("Content-Length")
+            if declared:
+                try:
+                    if int(declared) > max_bytes:
+                        raise ValueError("HTTP response exceeds configured size limit")
+                except ValueError as exc:
+                    if str(exc).startswith("HTTP response"):
+                        raise
+            body = response.read(max_bytes + 1) if method != "HEAD" and max_bytes else b""
+            if len(body) > max_bytes:
+                raise ValueError("HTTP response exceeds configured size limit")
+            return PublicHTTPResponse(
+                status_code=response.status,
+                headers={key: value for key, value in response.getheaders()},
+                content=body,
+                url=url,
+            )
+        except ValueError:
+            raise
+        except (OSError, ssl.SSLError, http.client.HTTPException) as exc:
+            last_error = exc
+        finally:
+            if connection is not None:
+                connection.close()
+    raise ValueError("no validated public address could be reached") from last_error
