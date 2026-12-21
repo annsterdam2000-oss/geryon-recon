@@ -137,16 +137,23 @@ def _extract_gps(exif) -> dict | None:
 
     def _to_deg(value):
         degrees, minutes, seconds = value
-        return float(degrees) + float(minutes) / 60 + float(seconds) / 3600
+        degrees, minutes, seconds = float(degrees), float(minutes), float(seconds)
+        if degrees < 0 or not 0 <= minutes < 60 or not 0 <= seconds < 60:
+            raise ValueError("invalid GPS components")
+        return degrees + minutes / 60 + seconds / 3600
 
     try:
         lat = _to_deg(gps_info[2])
         lon = _to_deg(gps_info[4])
         lat_ref = gps_info.get(1, "N")
         lon_ref = gps_info.get(3, "E")
-        if lat_ref != "N":
+        if lat_ref not in ("N", "S") or lon_ref not in ("E", "W"):
+            return None
+        if not (0 <= lat <= 90 and 0 <= lon <= 180):
+            return None
+        if lat_ref == "S":
             lat = -lat
-        if lon_ref != "E":
+        if lon_ref == "W":
             lon = -lon
         return {
             "lat": round(lat, 6),
