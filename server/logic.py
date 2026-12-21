@@ -221,9 +221,17 @@ def cleanup():
                     task["lease_issued_at"] = None
                     db.save_task(task)
             else:
-                task["status"] = "pending"
+                transition_task(
+                    task,
+                    "pending",
+                    actor="system",
+                    event="task:agent_timeout",
+                    details={"agent_id": bot_id},
+                )
                 task["bot_id"] = None
                 task["started_at"] = None
+                task["lease_issued_at"] = None
+                task["lease_expires_at"] = None
                 db.save_task(task)
         del BOTS[bot_id]
         db.delete_bot(bot_id)
