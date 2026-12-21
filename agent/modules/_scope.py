@@ -70,7 +70,7 @@ def resolve_public_addresses(host: str) -> tuple:
 import http.client
 import ssl
 from dataclasses import dataclass
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True)
@@ -175,7 +175,7 @@ def request_public_http(
             connection.request(method, path, headers=request_headers)
             response = connection.getresponse()
             declared = response.getheader("Content-Length")
-            if declared:
+            if declared and method != "HEAD" and max_bytes > 0:
                 try:
                     if int(declared) > max_bytes:
                         raise ValueError("HTTP response exceeds configured size limit")
@@ -187,7 +187,7 @@ def request_public_http(
                 raise ValueError("HTTP response exceeds configured size limit")
             return PublicHTTPResponse(
                 status_code=response.status,
-                headers={key: value for key, value in response.getheaders()},
+                headers={key.casefold(): value for key, value in response.getheaders()},
                 content=body,
                 url=url,
             )
