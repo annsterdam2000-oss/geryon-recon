@@ -122,9 +122,10 @@ def request_public_http(
                 context = ssl.create_default_context()
                 sock = context.wrap_socket(sock, server_hostname=host)
 
+            host_header = f"[{host}]" if ":" in host else host
             request = (
                 f"{method} {request_target} HTTP/1.1\r\n"
-                f"Host: {host}\r\n"
+                f"Host: {host_header}\r\n"
                 f"User-Agent: {HTTP_USER_AGENT}\r\n"
                 "Accept: */*\r\n"
                 "Connection: close\r\n\r\n"
@@ -159,7 +160,7 @@ def request_public_http(
         finally:
             if response is not None:
                 response.close()
-            elif sock is not None:
+            if sock is not None:
                 sock.close()
 
     raise last_error or OSError("no validated public address could be reached")
