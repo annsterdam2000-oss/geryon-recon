@@ -247,6 +247,7 @@ def test_duplicate_result_recovers_task_state_after_prior_persist(monkeypatch):
 
 
 def test_late_heartbeat_cannot_resurrect_expired_lease(monkeypatch):
+    monkeypatch.setattr(agent_routes.db, "save_bot", lambda _bot: None)
     monkeypatch.setattr(agent_routes.db, "save_task", lambda task: None)
     monkeypatch.setattr(agent_routes, "recompute_parents", lambda: None)
     monkeypatch.setattr(agent_routes, "bots_snapshot", lambda: [])
