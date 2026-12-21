@@ -6,7 +6,7 @@ import json
 
 def _validate_bounded_json(value, limit: int, label: str):
     try:
-        size = len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+        size = len(json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8"))
     except (TypeError, ValueError, RecursionError) as exc:
         raise ValueError(f"{label} must be JSON serializable") from exc
     if size > limit:
