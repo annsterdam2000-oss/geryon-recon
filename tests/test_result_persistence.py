@@ -155,3 +155,21 @@ def test_store_measures_serialized_payload_bytes_without_loading_results(tmp_pat
     assert store.size_results() == expected_total
     assert store.size_results(limit=1, offset=0) in {expected_first, expected_total - expected_first}
     assert store.size_results(task_ids=["missing"]) == 0
+
+
+def test_store_deletes_results_for_multiple_removed_tasks(tmp_path):
+    store = SQLiteResultStore(tmp_path / "delete-results.sqlite3")
+    store.initialize()
+    parent_result = make_result(target="parent.example")
+    child_result = make_result(target="child.example")
+    child_result.task_id = "child-task"
+    unrelated_result = make_result(target="unrelated.example")
+    unrelated_result.task_id = "unrelated-task"
+    store.save(parent_result)
+    store.save(child_result)
+    store.save(unrelated_result)
+
+    assert store.delete_for_tasks(["task-1", "child-task"]) == 2
+    assert store.list_for_task("task-1") == []
+    assert store.list_for_task("child-task") == []
+    assert store.list_for_task("unrelated-task") == [unrelated_result]
