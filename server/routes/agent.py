@@ -21,6 +21,7 @@ from geryon_core.legacy import legacy_result_to_envelope
 from geryon_core.task_lifecycle import transition_task
 from geryon_core.constants import TASK_LEASE_SECONDS
 from result_store import result_store
+from geryon_core.persistence import ResultConflictError
 
 
 router = APIRouter()
