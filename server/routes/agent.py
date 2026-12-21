@@ -166,6 +166,8 @@ def _find_task_for_bot(bot_id: str):
         for tid, t in TASKS.items():
             if t["status"] != "pending":
                 continue
+            if t.get("protocol_version") == "2" and bot.get("protocol_version") != "2":
+                continue
             if not t.get("parent_id"):
                 continue
             transition_task(t, "running", actor=bot_id, event="task:assigned")
@@ -184,6 +186,8 @@ def _find_task_for_bot(bot_id: str):
 
     for tid, t in TASKS.items():
         if t["status"] != "pending":
+            continue
+        if t.get("protocol_version") == "2" and bot.get("protocol_version") != "2":
             continue
         if t.get("parent_id"):
             continue
@@ -204,6 +208,12 @@ async def result(req: ResultReq):
     task = TASKS.get(req.task_id)
     if task is None:
         return {"ok": False, "error": "unknown task"}
+
+    bot = BOTS.get(req.bot_id)
+    if bot is None:
+        return {"ok": False, "error": "unknown bot"}
+    if task.get("protocol_version") == "2" or bot.get("protocol_version") == "2":
+        return {"ok": False, "error": "protocol v2 tasks must use the v2 result endpoint"}
 
     attempt = int(task.get("attempt", 1))
     # Keep the original 1.x result ID for the first attempt. Retries get a
