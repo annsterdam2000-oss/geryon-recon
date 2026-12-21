@@ -5,6 +5,8 @@ import socket
 import time
 import os
 import uuid
+import math
+from collections import Counter
 import getpass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +32,30 @@ class AgentAuthenticationError(RuntimeError):
     """Raised when the server rejects the configured API key."""
 
 
+def _is_strong_api_token(value: str | None) -> bool:
+    placeholders = {
+        "change_this_to_a_long_random_secret",
+        "replace_with_a_random_secret_at_least_32_characters",
+        "changeme",
+        "change-me",
+        "secret",
+        "password",
+        "your_api_token_here",
+    }
+    if not value or len(value) < 32 or value.casefold() in placeholders:
+        return False
+    if any(character.isspace() for character in value):
+        return False
+    frequencies = Counter(value)
+    if len(frequencies) < 12:
+        return False
+    entropy = -sum(
+        (count / len(value)) * math.log2(count / len(value))
+        for count in frequencies.values()
+    )
+    return entropy >= 3.5
+
+
 AGENT_CAPABILITIES = ["heartbeat", "module-version-advertisement", "task-envelope-v2", "result-envelope-v2", "lease-renewal"]
 
 
@@ -45,18 +71,7 @@ class ServerClient:
 
         # Берем обязательный токен из переменной окружения
         api_token = os.getenv("GERYON_API_TOKEN")
-        if (
-            not api_token
-            or api_token in {
-    "change_this_to_a_long_random_secret",
-    "REPLACE_WITH_A_RANDOM_SECRET_AT_LEAST_32_CHARACTERS",
-    "changeme",
-    "change-me",
-    "secret",
-    "password",
-}
-            or len(api_token) < 32
-        ):
+        if not _is_strong_api_token(api_token):
             raise RuntimeError(
                 "Задай GERYON_API_TOKEN длиной не менее 32 символов в server/.env."
             )
