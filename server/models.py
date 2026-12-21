@@ -4,10 +4,20 @@ from pydantic import BaseModel, Field, field_validator
 import json
 
 
+def _validate_bounded_json(value, limit: int, label: str):
+    try:
+        size = len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise ValueError(f"{label} must be JSON serializable") from exc
+    if size > limit:
+        raise ValueError(f"{label} exceeds the {limit} byte limit")
+    return value
+
+
 class RegisterReq(BaseModel):
-    hostname: str = "unknown"
-    os: str = "unknown"
-    user: str = "unknown"
+    hostname: str = Field(default="unknown", max_length=255)
+    os: str = Field(default="unknown", max_length=128)
+    user: str = Field(default="unknown", max_length=128)
     modules: List[str] = Field(default_factory=list, max_length=128)
     protocol_version: Literal["1", "2"] = "1"
     agent_version: str = Field(default="1.x", min_length=1, max_length=32)
@@ -18,8 +28,8 @@ class RegisterReq(BaseModel):
     @field_validator("hardware")
     @classmethod
     def hardware_payload_is_bounded(cls, value):
-        if value is not None and len(json.dumps(value, ensure_ascii=False).encode("utf-8")) > 16_384:
-            raise ValueError("hardware payload exceeds the 16 KB limit")
+        if value is not None:
+            _validate_bounded_json(value, 16_384, "hardware payload")
         return value
 
 
@@ -40,8 +50,8 @@ class HeartbeatReq(BaseModel):
     @field_validator("hardware")
     @classmethod
     def hardware_payload_is_bounded(cls, value):
-        if value is not None and len(json.dumps(value, ensure_ascii=False).encode("utf-8")) > 16_384:
-            raise ValueError("hardware payload exceeds the 16 KB limit")
+        if value is not None:
+            _validate_bounded_json(value, 16_384, "hardware payload")
         return value
 
 
@@ -55,6 +65,4 @@ class ResultReq(BaseModel):
     @field_validator("result")
     @classmethod
     def legacy_result_size_is_bounded(cls, value):
-        if len(json.dumps(value, ensure_ascii=False).encode("utf-8")) > 1_000_000:
-            raise ValueError("result payload exceeds the 1 MB limit")
-        return value
+        return _validate_bounded_json(value, 1_000_000, "result payload")
