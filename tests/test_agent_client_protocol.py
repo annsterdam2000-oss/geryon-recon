@@ -132,3 +132,22 @@ def test_registration_does_not_retry_permanent_auth_error(monkeypatch, client_mo
     client = client_module.ServerClient("http://localhost:5555", ["domain"])
     with pytest.raises(RuntimeError, match="registration rejected"):
         client.register()
+
+
+def test_heartbeat_detects_agent_removed_from_server(monkeypatch, client_module):
+    class Response:
+        @staticmethod
+        def raise_for_status():
+            return None
+
+        @staticmethod
+        def json():
+            return {"ok": False, "error": "unknown bot"}
+
+    monkeypatch.setattr(client_module.sysinfo, "collect", lambda: {})
+    monkeypatch.setattr(client_module.requests, "post", lambda *_args, **_kwargs: Response())
+    client = client_module.ServerClient("http://localhost:5555", ["domain"])
+    client.bot_id = "old-agent"
+
+    with pytest.raises(client_module.AgentRegistrationError):
+        client.heartbeat()
