@@ -19,7 +19,7 @@ def module_email(target: str | ModuleContext) -> dict:
     target = _target_value(target).strip().lower()
     result = {"target": target}
 
-    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", target):
+    if len(target) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", target):
         return {"error": "invalid email syntax"}
 
     local, domain = target.split("@", 1)
