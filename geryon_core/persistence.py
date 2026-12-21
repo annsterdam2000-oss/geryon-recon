@@ -95,7 +95,7 @@ class SQLiteResultStore:
         Reusing an existing result_id with different serialized content raises
         ResultConflictError instead of silently discarding the new payload.
         """
-        payload = json.dumps(result.model_dump(mode="json"), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        payload = json.dumps(result.model_dump(mode="json"), ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
         values = (
             str(result.result_id), result.task_id, result.agent_id, result.module,
             result.status, result.target.type, result.target.value,
