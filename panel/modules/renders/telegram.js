@@ -45,7 +45,7 @@ export function renderTelegramResult(r) {
 
     // HTTP-статус (для отладки)
     if (r.http_status) rows.push(field("HTTP", r.http_status));
-    if (r.error) rows.push(field("Ошибка", escapeHtml(r.error), "warn"));
+    if (r.error) rows.push(field("Ошибка", r.error, "warn"));
 
     return `<table class="kv">${rows.join("")}</table>`;
 }
