@@ -81,7 +81,8 @@ class ServerClient:
                 "Задай случайный GERYON_API_TOKEN длиной не менее 32 символов "
                 "без пробелов и с достаточной энтропией в server/.env."
             )
-        self.headers = {"X-API-Key": api_token}
+        self.registration_headers = {"X-API-Key": api_token}
+        self.headers = dict(self.registration_headers)
 
     def get_info(self):
         self._hardware_cache = sysinfo.collect()
@@ -107,13 +108,19 @@ class ServerClient:
         info = self.get_info()
         while True:
             try:
-                r = requests.post(f"{self.server}/register", json=info, headers=self.headers, timeout=10)
+                r = requests.post(f"{self.server}/register", json=info, headers=self.registration_headers, timeout=10)
                 r.raise_for_status()
                 data = r.json()
                 self.bot_id = data["bot_id"]
                 self.agent_name = data.get("agent_name", self.bot_id)
                 self.meepo_num = data.get("meepo_num")
                 self.protocol_version = data.get("agent_protocol_version", "1")
+                issued_token = data.get("agent_token")
+                self.headers = (
+                    {"X-API-Key": issued_token}
+                    if isinstance(issued_token, str) and issued_token
+                    else dict(self.registration_headers)
+                )
                 print(f"[+] little {self.agent_name.lower()} registered "
                       f"modules={self.modules}")
                 return self.bot_id
@@ -148,8 +155,10 @@ class ServerClient:
             headers=self.headers,
             timeout=10,
         )
+        if r.status_code == 401 and getattr(self, "protocol_version", "1") == "2":
+            raise AgentRegistrationError("server rejected this agent credential; registering a fresh agent")
         if r.status_code in {401, 403}:
-            raise AgentAuthenticationError("Server rejected the agent API token")
+            raise AgentAuthenticationError("Server rejected the configured API token")
         r.raise_for_status()
         data = r.json()
         if data.get("ok") is False and data.get("error") == "unknown bot":
@@ -167,8 +176,10 @@ class ServerClient:
         )
         if response.status_code == 404:
             raise AgentRegistrationError("server no longer recognizes this agent ID")
-        if response.status_code in {401, 403}:
-            raise AgentAuthenticationError("Server rejected the agent API token")
+        if response.status_code == 401:
+            raise AgentRegistrationError("server rejected this agent credential; registering a fresh agent")
+        if response.status_code == 403:
+            raise AgentAuthenticationError("Server rejected the agent protocol")
         response.raise_for_status()
         return response.json().get("task")
 
@@ -210,8 +221,10 @@ class ServerClient:
                     headers=self.headers,
                     timeout=15,
                 )
-                if response.status_code in {401, 403}:
-                    raise AgentAuthenticationError("Server rejected the agent API token")
+                if response.status_code == 401:
+                    raise AgentRegistrationError("server rejected this agent credential; registering a fresh agent")
+                if response.status_code == 403:
+                    raise AgentAuthenticationError("Server rejected the agent protocol")
                 if response.status_code == 404:
                     try:
                         detail = response.json().get("detail")

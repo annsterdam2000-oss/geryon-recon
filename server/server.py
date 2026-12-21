@@ -125,6 +125,7 @@ app.add_middleware(MaxRequestBodySizeMiddleware, max_body_size=MAX_REQUEST_BODY_
 app.include_router(agent.router)
 app.include_router(panel.router)
 app.include_router(v2.router)
+app.include_router(v2.agent_router)
 
 PANEL_DIR = BASE_DIR / "panel"
 

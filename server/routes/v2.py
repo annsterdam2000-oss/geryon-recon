@@ -7,7 +7,7 @@ from fastapi.responses import Response
 
 from result_store import result_store
 
-from deps import verify_token
+from deps import verify_token, verify_agent_token
 from module_catalog import MODULE_CATALOG
 from geryon_core.analytics import build_entity_graph, compare_result_sets, summarize_results
 from geryon_core.reporting import render_csv, render_html, render_json, render_pdf
@@ -21,6 +21,7 @@ from geryon_core.persistence import ResultConflictError
 from geryon_core.task_lifecycle import TaskTransitionError, prepare_task_retry, record_task_event, transition_task
 
 router = APIRouter(prefix="/api/v2", tags=["api-v2"], dependencies=[Depends(verify_token)])
+agent_router = APIRouter(prefix="/api/v2", tags=["api-v2-agent"])
 
 
 def _task_ids(task_id: str) -> list[str]:
@@ -120,7 +121,7 @@ def _task_envelope(task_id: str, agent_id: str, task: dict) -> TaskEnvelope:
     )
 
 
-@router.post("/agents/{agent_id}/tasks/next")
+@agent_router.post("/agents/{agent_id}/tasks/next", dependencies=[Depends(verify_agent_token)])
 async def next_agent_task(agent_id: str):
     """Lease one compatible task to a protocol-v2 agent."""
     bot = BOTS.get(agent_id)
@@ -166,7 +167,7 @@ async def next_agent_task(agent_id: str):
     return {"task": envelope.model_dump(mode="json")}
 
 
-@router.post("/agents/{agent_id}/results")
+@agent_router.post("/agents/{agent_id}/results", dependencies=[Depends(verify_agent_token)])
 async def submit_agent_result(agent_id: str, result: ResultEnvelope):
     """Accept an idempotent canonical result from the agent holding the lease."""
     bot = BOTS.get(agent_id)
