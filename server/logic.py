@@ -10,7 +10,7 @@ from config import BOT_TIMEOUT, TASK_TIMEOUT, SUBTASK_TIMEOUT, TASK_MAX_RETRIES
 from state import BOTS, TASKS, broadcast, bots_snapshot, tasks_snapshot
 from sites import COMPOSITE_MODULES
 import db
-from geryon_core.task_lifecycle import record_task_event
+from geryon_core.task_lifecycle import record_task_event, transition_task
 
 
 def _new_task(
@@ -207,7 +207,6 @@ def cleanup():
                     attempt = int(task.get("attempt", 1))
                     maximum = int(task.get("max_attempts", 3))
                     if attempt >= maximum:
-                        from geryon_core.task_lifecycle import transition_task
                         transition_task(task, "failed", actor="scheduler", event="task:lease_expired", details={"attempt": attempt})
                         task["error"] = "agent lease expired; maximum attempts reached"
                         task["finished_at"] = now
