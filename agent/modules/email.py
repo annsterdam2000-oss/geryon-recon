@@ -47,17 +47,20 @@ def module_email(target: str | ModuleContext) -> dict:
         r = requests.get(
             f"https://www.gravatar.com/avatar/{h}?d=404",
             timeout=8,
-            headers={"User-Agent": "Mozilla/5.0"},
+            headers={"User-Agent": "Geryon-Recon/2.0"},
+            stream=True,
         )
+        status_code = r.status_code
+        r.close()
 
-        if r.status_code == 200:
+        if status_code == 200:
             result["gravatar"] = True
-        elif r.status_code == 404:
+        elif status_code == 404:
             result["gravatar"] = False
         else:
             result["gravatar"] = None
-            result["gravatar_http"] = r.status_code
-            result["gravatar_error"] = f"unexpected HTTP {r.status_code}"
+            result["gravatar_http"] = status_code
+            result["gravatar_error"] = f"unexpected HTTP {status_code}"
 
     except requests.exceptions.Timeout:
         result["gravatar"] = None
