@@ -51,6 +51,7 @@ def test_registry_passes_context_to_opted_in_module(monkeypatch):
 def test_registry_keeps_legacy_string_adapter_for_non_migrated_modules(monkeypatch):
     registry_module = _load_agent_registry_module()
     captured = {}
+
     def legacy_handler(target):
         captured["target"] = target
         return {"ok": True}
@@ -90,3 +91,31 @@ def test_ip_module_extracts_target_from_both_api_shapes(monkeypatch):
     assert _target_value("  203.0.113.10  ") == "203.0.113.10"
     with pytest.raises(ValueError):
         _target_value("   ")
+
+
+def test_email_module_extracts_target_from_both_api_shapes():
+    sys.path.insert(0, str(AGENT_DIR))
+    try:
+        from modules.email import _target_value
+    finally:
+        sys.path.remove(str(AGENT_DIR))
+
+    context = ModuleContext(
+        task_id="email-target-task",
+        agent_id="agent-2",
+        target=TargetRef(type="email", value="User@example.org"),
+    )
+    assert _target_value(context) == "User@example.org"
+    assert _target_value("User@example.org") == "User@example.org"
+
+
+def test_registry_marks_email_as_context_api(monkeypatch):
+    registry_module = _load_agent_registry_module()
+    try:
+        registry = registry_module.build_agent_registry()
+        manifest = {item.name: item for item in registry.list()}["email"]
+    finally:
+        sys.path.remove(str(AGENT_DIR))
+        sys.modules.pop("module_registry", None)
+
+    assert "context-api-v2" in manifest.capabilities

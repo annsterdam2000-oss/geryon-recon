@@ -1,13 +1,22 @@
 # agent/modules/email.py
+"""Public email-domain metadata lookup, compatible with the 1.x and 2.x SDK."""
+
 import hashlib
 import re
 
 import dns.resolver
 import requests
 
+from geryon_core import ModuleContext
 
-def module_email(target: str) -> dict:
-    target = target.strip().lower()
+
+def _target_value(target: str | ModuleContext) -> str:
+    """Extract the target without changing legacy string-call semantics."""
+    return target.target.value if isinstance(target, ModuleContext) else target
+
+
+def module_email(target: str | ModuleContext) -> dict:
+    target = _target_value(target).strip().lower()
     result = {"target": target}
 
     if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", target):
@@ -40,7 +49,7 @@ def module_email(target: str) -> dict:
             timeout=8,
             headers={"User-Agent": "Mozilla/5.0"},
         )
-        
+
         if r.status_code == 200:
             result["gravatar"] = True
         elif r.status_code == 404:
@@ -49,7 +58,7 @@ def module_email(target: str) -> dict:
             result["gravatar"] = None
             result["gravatar_http"] = r.status_code
             result["gravatar_error"] = f"unexpected HTTP {r.status_code}"
-            
+
     except requests.exceptions.Timeout:
         result["gravatar"] = None
         result["gravatar_error"] = "timeout"
@@ -58,3 +67,7 @@ def module_email(target: str) -> dict:
         result["gravatar_error"] = str(e)
 
     return result
+
+
+# The registry passes ModuleContext on the v2 path; legacy callers may pass str.
+module_email.__geryon_context_api__ = True
