@@ -31,10 +31,8 @@ SIMPLE_MODULES = [
 DB_PATH = Path(__file__).resolve().parent / "osint.db"
 
 # --- хост и порт сервера ---
-# 127.0.0.1 — только локально (безопасно везде)
-# 0.0.0.0   — доступен в локальной сети (дома, для панели с телефона)
-# Локальный bind по умолчанию. Для LAN-доступа явно задай GERYON_HOST=0.0.0.0
-# и ограничь подключение сетевым экраном.
+# По умолчанию сервер доступен только с этого компьютера.
+# Для LAN-доступа явно задай GERYON_HOST=0.0.0.0 и настрой firewall.
 HOST = os.getenv("GERYON_HOST", "127.0.0.1")
 try:
     PORT = int(os.getenv("GERYON_PORT", "5555"))
@@ -48,13 +46,13 @@ API_TOKEN = os.getenv("GERYON_API_TOKEN")
 if (
     not API_TOKEN
     or API_TOKEN in {
-    "change_this_to_a_long_random_secret",
-    "REPLACE_WITH_A_RANDOM_SECRET_AT_LEAST_32_CHARACTERS",
-    "changeme",
-    "change-me",
-    "secret",
-    "password",
-}
+        "change_this_to_a_long_random_secret",
+        "REPLACE_WITH_A_RANDOM_SECRET_AT_LEAST_32_CHARACTERS",
+        "changeme",
+        "change-me",
+        "secret",
+        "password",
+    }
     or len(API_TOKEN) < 32
 ):
     raise RuntimeError(
