@@ -232,7 +232,7 @@ def test_v2_result_authentication_error_is_not_retried(monkeypatch, client_modul
         }
     }
 
-    with pytest.raises(client_module.AgentAuthenticationError):
+    with pytest.raises(client_module.AgentRegistrationError):
         client.send_result_v2(task, "success", {})
 
 
