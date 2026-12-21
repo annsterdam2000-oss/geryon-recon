@@ -1,9 +1,8 @@
 # agent/modules/exif.py
 import io
 import os
-import tempfile
-from pathlib import Path
 from fractions import Fraction
+from pathlib import Path
 from PIL import Image, ExifTags
 
 from ._scope import request_public_http
@@ -11,10 +10,6 @@ from ._scope import request_public_http
 
 IMAGE_TIMEOUT = 15
 IMAGE_MAX_SIZE = 20 * 1024 * 1024  # 20 MB
-IMAGE_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " \
-                   "AppleWebKit/537.36 (KHTML, like Gecko) " \
-                   "Chrome/120.0 Safari/537.36"
-
 
 def module_exif(target: str) -> dict:
     result = {"target": target}
