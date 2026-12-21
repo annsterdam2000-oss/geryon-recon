@@ -192,7 +192,19 @@ class ServerClient:
                 if response.status_code in {401, 403}:
                     raise AgentAuthenticationError("Server rejected the agent API token")
                 if response.status_code == 404:
-                    raise AgentRegistrationError("server no longer recognizes this agent ID")
+                    try:
+                        detail = response.json().get("detail")
+                    except (ValueError, AttributeError):
+                        detail = None
+                    if detail == "Unknown agent":
+                        raise AgentRegistrationError("server no longer recognizes this agent ID")
+                    if detail == "Unknown task":
+                        print(
+                            f"[!] task {envelope['task_id']} was removed before its result arrived; "
+                            "discarding the orphaned result"
+                        )
+                        return True
+                    raise AgentRegistrationError("server returned 404 for the agent result endpoint")
                 if 400 <= response.status_code < 500:
                     print(f"[!] canonical result rejected (HTTP {response.status_code}): {response.text[:500]}")
                     return False
