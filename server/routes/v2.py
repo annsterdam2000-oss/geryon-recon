@@ -182,7 +182,9 @@ async def submit_agent_result(agent_id: str, result: ResultEnvelope):
     if task.get("status") != "running" or task.get("bot_id") != agent_id:
         raise HTTPException(status_code=409, detail="Agent does not hold the task lease")
     lease_until = task.get("lease_expires_at")
-    if isinstance(lease_until, (int, float)) and lease_until < datetime.now(timezone.utc).timestamp():
+    if not isinstance(lease_until, (int, float)):
+        raise HTTPException(status_code=409, detail="Task lease is missing or invalid")
+    if lease_until <= datetime.now(timezone.utc).timestamp():
         raise HTTPException(status_code=409, detail="Task lease has expired")
     expected_module = "http_check" if task.get("task_type") == "http_check" else task.get("task_type")
     if result.attempt != int(task.get("attempt", 1)):
