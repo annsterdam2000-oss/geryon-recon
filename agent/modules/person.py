@@ -56,6 +56,7 @@ def module_person(target: str) -> dict:
             f"https://html.duckduckgo.com/html/?q={q}",
             timeout=15,
             stream=True,
+            allow_redirects=False,
         )
         if response.status_code == 429:
             response.close()
@@ -96,6 +97,7 @@ def module_person(target: str) -> dict:
             },
             timeout=10,
             stream=True,
+            allow_redirects=False,
         )
         if response.status_code != 200:
             status = response.status_code
@@ -156,6 +158,7 @@ def module_person(target: str) -> dict:
             f"https://habr.com/ru/search/?q={q}&target_type=posts&order=relevance",
             timeout=10,
             stream=True,
+            allow_redirects=False,
         )
         if response.status_code == 200:
             html = _bounded_response_text(response)
