@@ -105,7 +105,7 @@ def test_csv_export_neutralizes_formula_like_target_values():
 
 
 
-@pytest.mark.parametrize("target", ["   =1+1", "\\t=1+1", "\\r=1+1", "\\n=1+1"])
+@pytest.mark.parametrize("target", ["   =1+1", "\t=1+1", "\r=1+1", "\n=1+1"])
 def test_csv_export_neutralizes_formula_after_leading_whitespace(target):
     item = result(target)
     rows = list(csv.reader(render_csv([item]).splitlines()))
