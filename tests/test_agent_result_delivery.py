@@ -134,7 +134,8 @@ def test_agent_retries_after_unacknowledged_result_without_renewing_lease(
                     "target": {"type": "ip", "value": "203.0.113.10"},
                     "parameters": {},
                     "attempt": 1,
-                    "lease_expires_at": "2000-01-01T00:00:00+00:00",
+                    "issued_at": "2000-01-01T00:00:00+00:00",
+                    "lease_expires_at": "2000-01-01T00:02:00+00:00",
                 }
             return None
 
@@ -143,12 +144,15 @@ def test_agent_retries_after_unacknowledged_result_without_renewing_lease(
     monkeypatch.setattr(agent_entrypoint, "handle_task", lambda *_args: False)
 
     sleep_calls = 0
+    sleep_durations = []
 
-    def fake_sleep(_seconds):
+    def fake_sleep(seconds):
         nonlocal sleep_calls
+        sleep_durations.append(seconds)
         sleep_calls += 1
-        # First sleep is the short lease-expiry grace period; second is the
-        # normal idle loop sleep, where we stop the otherwise infinite loop.
+        # First sleep must cover the full lease interval even though the
+        # original absolute deadline is long past: heartbeats renewed it.
+        # The second sleep is the normal idle loop sleep, where we stop.
         if sleep_calls == 2:
             raise StopLoop
 
@@ -159,3 +163,4 @@ def test_agent_retries_after_unacknowledged_result_without_renewing_lease(
 
     assert client.next_calls == 2
     assert client.heartbeat_calls == 2
+    assert sleep_durations[0] == pytest.approx(121.0)

@@ -110,24 +110,38 @@ def handle_task(client: ServerClient, task: dict):
 
 
 def _wait_for_v2_lease_expiry(envelope: dict) -> bool:
-    """Wait without heartbeats so an unacknowledged task can be requeued."""
+    """Wait one full lease interval after the last heartbeat has stopped."""
+    raw_issued = envelope.get("issued_at")
     raw_deadline = envelope.get("lease_expires_at")
-    if not isinstance(raw_deadline, str) or not raw_deadline.strip():
+    if not isinstance(raw_issued, str) or not isinstance(raw_deadline, str):
         return False
 
-    normalized = raw_deadline.strip()
-    if normalized.endswith("Z"):
-        normalized = normalized[:-1] + "+00:00"
-    try:
-        deadline = datetime.fromisoformat(normalized)
-    except ValueError:
-        return False
-    if deadline.tzinfo is None or deadline.utcoffset() is None:
+    def _parse_aware(value: str):
+        normalized = value.strip()
+        if normalized.endswith("Z"):
+            normalized = normalized[:-1] + "+00:00"
+        try:
+            parsed = datetime.fromisoformat(normalized)
+        except ValueError:
+            return None
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        return parsed
+
+    issued = _parse_aware(raw_issued)
+    deadline = _parse_aware(raw_deadline)
+    if issued is None or deadline is None:
         return False
 
-    remaining = (deadline - datetime.now(deadline.tzinfo)).total_seconds()
-    # A small grace period ensures the server observes the lease as expired.
-    time.sleep(max(0.0, remaining) + 0.5)
+    lease_seconds = (deadline - issued).total_seconds()
+    if not 0 < lease_seconds <= 3600:
+        return False
+
+    # Heartbeats renew the server lease while the module runs, but the
+    # original TaskEnvelope deadline is not updated in this local dict.
+    # handle_task joins the heartbeat thread before returning, so waiting a
+    # full lease interval from here covers the latest possible renewal.
+    time.sleep(lease_seconds + 1.0)
     return True
 
 
