@@ -295,3 +295,36 @@ def test_agent_client_uses_same_low_entropy_token_policy(client_module):
     assert client_module._is_strong_api_token("abc123" * 8) is False
     assert client_module._is_strong_api_token("0123456789abcdef" * 4) is False
     assert client_module._is_strong_api_token(" " * 64) is False
+
+
+
+def test_registration_switches_to_issued_agent_token(monkeypatch, client_module):
+    calls = []
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        @staticmethod
+        def json():
+            return {
+                "bot_id": "agent-issued",
+                "agent_name": "Meepo 1",
+                "meepo_num": 1,
+                "agent_protocol_version": "2",
+                "agent_token": "per-agent-secret",
+            }
+
+    monkeypatch.setattr(client_module.ServerClient, "get_info", lambda _self: {})
+    monkeypatch.setattr(
+        client_module.requests,
+        "post",
+        lambda url, **kwargs: calls.append((url, kwargs["headers"])) or Response(),
+    )
+    client = client_module.ServerClient("http://localhost:5555", ["domain"])
+
+    client.register()
+
+    assert calls[0][1] == {"X-API-Key": "agent-client-test-token-0123456789abcdef"}
+    assert client.headers == {"X-API-Key": "per-agent-secret"}
+    assert client.registration_headers == {"X-API-Key": "agent-client-test-token-0123456789abcdef"}
