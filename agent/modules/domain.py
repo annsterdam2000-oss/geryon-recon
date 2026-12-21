@@ -1,13 +1,15 @@
 # agent/modules/domain.py
+"""Public-domain inventory with DNS-pinned, bounded HTTP checks."""
 import socket
 import ssl
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
 
 import dns.resolver
 import requests
 import whois as whois_lib
+
+from ._scope import normalize_public_host, resolve_public_addresses, request_public_http
 
 
 MAX_SUBDOMAINS_TO_CHECK = 50
@@ -16,10 +18,14 @@ SUBDOMAIN_TIMEOUT = 5
 
 
 def module_domain(target: str) -> dict:
-    target = target.strip().lower()
-    target = target.replace("https://", "").replace("http://", "").split("/")[0]
-
     result = {"target": target, "_timings": {}}
+    try:
+        target = normalize_public_host(target)
+        addresses = resolve_public_addresses(target)
+    except ValueError as exc:
+        return {**result, "error": str(exc)}
+
+    result["target"] = target
 
     # --- WHOIS ---
     t0 = time.time()
@@ -36,8 +42,8 @@ def module_domain(target: str) -> dict:
             "org": w.org,
             "country": w.country,
         }
-    except Exception as e:
-        result["whois_error"] = str(e)
+    except Exception as exc:
+        result["whois_error"] = str(exc)
     result["_timings"]["whois"] = round(time.time() - t0, 2)
 
     # --- DNS ---
@@ -47,216 +53,216 @@ def module_domain(target: str) -> dict:
         try:
             answers = dns.resolver.resolve(target, rtype, lifetime=5)
             if rtype == "MX":
-                dns_data[rtype] = sorted([f"{r.preference} {str(r.exchange).rstrip('.')}" for r in answers])
+                dns_data[rtype] = sorted(
+                    [f"{record.preference} {str(record.exchange).rstrip('.')}" for record in answers]
+                )
             elif rtype == "SOA":
                 dns_data[rtype] = [str(answers[0])]
             else:
-                dns_data[rtype] = sorted([str(r).rstrip(".") for r in answers])
+                dns_data[rtype] = sorted([str(record).rstrip(".") for record in answers])
         except Exception:
             dns_data[rtype] = []
     result["dns"] = dns_data
     result["_timings"]["dns"] = round(time.time() - t0, 2)
 
-    # --- Поддомены через crt.sh ---
+    # --- Certificate-transparency subdomains ---
     t0 = time.time()
     subdomains = []
     try:
-        r = requests.get(
-            f"https://crt.sh/?q=%25.{target}&output=json",
-            timeout=30,
-            headers={"User-Agent": "Mozilla/5.0"},
+        response = requests.get(
+            "https://crt.sh/",
+            params={"q": f"%.{target}", "output": "json"},
+            timeout=15,
+            headers={"User-Agent": "Geryon-Recon/2.0"},
+            allow_redirects=False,
         )
-        if r.status_code == 200:
-            subs = set()
-            for entry in r.json():
-                name = entry.get("name_value", "")
-                for line in name.split("\n"):
-                    line = line.strip().lower()
-                    if line and "*" not in line:
-                        subs.add(line)
-            subdomains = sorted(subs)[:200]
+        if response.status_code == 200:
+            names = set()
+            payload = response.json()
+            if isinstance(payload, list):
+                for entry in payload:
+                    if not isinstance(entry, dict):
+                        continue
+                    for line in str(entry.get("name_value", "")).splitlines():
+                        candidate = line.strip().lower().lstrip("*.")
+                        if not candidate:
+                            continue
+                        try:
+                            normalized = normalize_public_host(candidate)
+                        except ValueError:
+                            continue
+                        if _in_scope(normalized, target):
+                            names.add(normalized)
+            subdomains = sorted(names)[:200]
             result["subdomains"] = subdomains
-            result["subdomains_count"] = len(subs)
+            result["subdomains_count"] = len(names)
         else:
             result["subdomains"] = []
-            result["subdomains_error"] = f"crt.sh HTTP {r.status_code}"
-    except Exception as e:
+            result["subdomains_error"] = f"crt.sh HTTP {response.status_code}"
+    except Exception as exc:
         result["subdomains"] = []
-        result["subdomains_error"] = str(e)
+        result["subdomains_error"] = str(exc)
+    finally:
+        if "response" in locals():
+            response.close()
     result["_timings"]["crt.sh"] = round(time.time() - t0, 2)
 
-    # --- Проверка поддоменов на живость (параллельно) ---
+    # --- Public subdomain liveness ---
     t0 = time.time()
     subs_to_check = subdomains[:MAX_SUBDOMAINS_TO_CHECK]
     if subs_to_check:
         live_subs = _check_subdomains_alive(subs_to_check)
         result["subdomains_live"] = live_subs
-        result["subdomains_live_count"] = sum(1 for s in live_subs if s["alive"])
+        result["subdomains_live_count"] = sum(1 for item in live_subs if item["alive"])
     else:
         result["subdomains_live"] = []
         result["subdomains_live_count"] = 0
     result["_timings"]["subdomains_check"] = round(time.time() - t0, 2)
 
-    # --- HTTP-заголовки основного домена ---
+    # --- HTTP metadata for the root host ---
     t0 = time.time()
     try:
-        r = requests.get(
-            f"http://{target}",
-            timeout=10,
-            allow_redirects=True,
-            headers={"User-Agent": "Mozilla/5.0"},
+        response = request_public_http(
+            f"http://{target}/", method="HEAD", timeout=10,
         )
-        
-        # Добавили обработку HTTP-ошибок сервера (4xx, 5xx)
-        if r.status_code >= 400:
-            result["http"] = {"status": r.status_code, "error": f"HTTP {r.status_code}"}
-        else:
-            result["http"] = {
-                "status": r.status_code,
-                "server": r.headers.get("Server"),
-                "powered_by": r.headers.get("X-Powered-By"),
-                "final_url": r.url,
-            }
-    except requests.exceptions.Timeout:
-        result["http"] = {"error": "timeout"}
-    except Exception as e:
-        result["http"] = {"error": str(e)}
+        headers = response["headers"]
+        result["http"] = {
+            "status": response["status_code"],
+            "server": headers.get("server"),
+            "powered_by": headers.get("x-powered-by"),
+            "final_url": f"http://{target}/",
+            "redirect": headers.get("location"),
+        }
+    except Exception as exc:
+        result["http"] = {"error": str(exc)}
     result["_timings"]["http"] = round(time.time() - t0, 2)
 
-    # --- SSL-сертификат ---
+    # --- TLS certificate ---
     t0 = time.time()
-    result["ssl"] = _get_ssl_info(target)
+    result["ssl"] = _get_ssl_info(target, addresses)
     result["_timings"]["ssl"] = round(time.time() - t0, 2)
 
     return result
 
 
-# ---------- Поддомены ----------
+def _in_scope(host: str, root: str) -> bool:
+    return host == root or host.endswith("." + root)
+
 
 def _check_subdomains_alive(subdomains: list) -> list:
-    """Проверяет поддомены параллельно: HTTP + IP."""
+    """Check only names below the requested root, using pinned public IPs."""
     results = []
-    with ThreadPoolExecutor(max_workers=SUBDOMAIN_WORKERS) as ex:
-        future_map = {ex.submit(_check_one_subdomain, sub): sub for sub in subdomains}
-        for fut in as_completed(future_map):
+    with ThreadPoolExecutor(max_workers=SUBDOMAIN_WORKERS) as executor:
+        future_map = {
+            executor.submit(_check_one_subdomain, subdomain): subdomain
+            for subdomain in subdomains
+        }
+        for future in as_completed(future_map):
             try:
-                results.append(fut.result())
+                results.append(future.result())
             except Exception:
-                sub = future_map[fut]
-                results.append({"host": sub, "alive": False, "error": "exception"})
-
-    # сортируем: живые сначала, потом по алфавиту
-    results.sort(key=lambda x: (not x.get("alive"), x.get("host", "")))
+                results.append({
+                    "host": future_map[future],
+                    "alive": False,
+                    "error": "public HTTP check failed",
+                })
+    results.sort(key=lambda item: (not item.get("alive"), item.get("host", "")))
     return results
 
 
 def _check_one_subdomain(host: str) -> dict:
-    info = {"host": host, "alive": False, "http_status": None, "ip": None, "redirect": None}
-
-    # IP через A-запись
+    info = {
+        "host": host,
+        "alive": False,
+        "http_status": None,
+        "ip": None,
+        "redirect": None,
+    }
     try:
-        answers = dns.resolver.resolve(host, "A", lifetime=3)
-        info["ip"] = str(answers[0])
-    except Exception:
-        pass
+        normalized = normalize_public_host(host)
+        addresses = resolve_public_addresses(normalized)
+        info["ip"] = addresses[0]
+    except ValueError:
+        info["error"] = "target is not a public hostname"
+        return info
 
-    # HTTP-запрос
     for scheme in ("https", "http"):
         try:
-            r = requests.get(
-                f"{scheme}://{host}",
+            response = request_public_http(
+                f"{scheme}://{normalized}/",
+                method="HEAD",
                 timeout=SUBDOMAIN_TIMEOUT,
-                allow_redirects=False,
-                headers={"User-Agent": "Mozilla/5.0"},
-                verify=False,
             )
-            # Если сервер вернул 500, это все равно "живой" поддомен (сайт есть, просто ошибка)
             info["alive"] = True
-            info["http_status"] = r.status_code
+            info["http_status"] = response["status_code"]
             info["scheme"] = scheme
-            
-            if r.status_code in (301, 302, 303, 307, 308):
-                info["redirect"] = r.headers.get("Location")
-            elif r.status_code >= 500:
-                info["error"] = f"server error {r.status_code}"
-                
+            if response["status_code"] in (301, 302, 303, 307, 308):
+                info["redirect"] = response["headers"].get("location")
+            if response["status_code"] >= 500:
+                info["error"] = f"server error {response['status_code']}"
             break
-        except requests.exceptions.SSLError:
+        except (OSError, ssl.SSLError, ValueError):
             continue
-        except requests.exceptions.ConnectionError:
-            continue
-        except requests.exceptions.Timeout:
-            info["error"] = "timeout"
-            return info
-        except Exception:
-            continue
-
     return info
 
 
-# ---------- SSL ----------
-
-def _get_ssl_info(host: str) -> dict:
-    """Получает SSL-сертификат через прямое соединение."""
-    info = {}
-    try:
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-
-        with socket.create_connection((host, 443), timeout=10) as sock:
-            with ctx.wrap_socket(sock, server_hostname=host) as ssock:
-                cert = ssock.getpeercert()
+def _get_ssl_info(host: str, addresses: tuple[str, ...]) -> dict:
+    """Read a verified certificate from one of the already validated IPs."""
+    last_error = None
+    for address in addresses:
+        sock = None
+        try:
+            context = ssl.create_default_context()
+            sock = socket.create_connection((address, 443), timeout=10)
+            with context.wrap_socket(sock, server_hostname=host) as wrapped:
+                sock = None
+                cert = wrapped.getpeercert()
                 if not cert:
-                    der = ssock.getpeercert(binary_form=True)
-                    if der:
-                        info["error"] = "cert parse failed (binary only)"
-                        return info
-                    info["error"] = "no cert returned"
-                    return info
+                    return {"error": "certificate metadata unavailable"}
 
-                issuer = dict(x[0] for x in cert.get("issuer", []))
-                info["issuer"] = {
-                    "commonName": issuer.get("commonName"),
-                    "organizationName": issuer.get("organizationName"),
-                    "countryName": issuer.get("countryName"),
+                issuer = dict(item[0] for item in cert.get("issuer", []))
+                subject = dict(item[0] for item in cert.get("subject", []))
+                san = [
+                    f"{kind}:{value}"
+                    for kind, value in cert.get("subjectAltName", [])
+                ]
+                return {
+                    "issuer": {
+                        "commonName": issuer.get("commonName"),
+                        "organizationName": issuer.get("organizationName"),
+                        "countryName": issuer.get("countryName"),
+                    },
+                    "subject": {
+                        "commonName": subject.get("commonName"),
+                        "organizationName": subject.get("organizationName"),
+                    },
+                    "not_before": cert.get("notBefore"),
+                    "not_after": cert.get("notAfter"),
+                    "san": san[:50],
+                    "san_count": len(san),
                 }
-                subject = dict(x[0] for x in cert.get("subject", []))
-                info["subject"] = {
-                    "commonName": subject.get("commonName"),
-                    "organizationName": subject.get("organizationName"),
-                }
-                info["not_before"] = cert.get("notBefore")
-                info["not_after"] = cert.get("notAfter")
-                
-                san = []
-                for typ, val in cert.get("subjectAltName", []):
-                    san.append(f"{typ}:{val}")
-                info["san"] = san[:50]
-                info["san_count"] = len(san)
-    except socket.timeout:
-        info["error"] = "timeout"
-    except Exception as e:
-        info["error"] = str(e)
-    return info
+        except Exception as exc:
+            last_error = exc
+        finally:
+            if sock is not None:
+                sock.close()
+    return {"error": str(last_error) if last_error else "TLS connection failed"}
 
 
-# ---------- Утилиты ----------
-
-def _date_to_str(d):
-    if not d:
+def _date_to_str(value):
+    if not value:
         return None
-    if isinstance(d, list):
-        d = d[0]
+    if isinstance(value, list):
+        value = value[0]
     try:
-        return d.isoformat()
+        return value.isoformat()
     except AttributeError:
-        return str(d)
+        return str(value)
 
 
-def _ns_to_list(ns):
-    if not ns:
+def _ns_to_list(nameservers):
+    if not nameservers:
         return []
-    if isinstance(ns, str):
-        return [ns.lower()]
-    return sorted([str(n).lower().rstrip(".") for n in ns])
+    if isinstance(nameservers, str):
+        return [nameservers.lower()]
+    return sorted([str(item).lower().rstrip(".") for item in nameservers])
