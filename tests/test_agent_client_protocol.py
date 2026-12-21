@@ -34,7 +34,7 @@ def client_module(monkeypatch):
 
 
 def test_result_retry_reuses_identical_envelope(monkeypatch, client_module):
-    monkeypatch.setenv("GERYON_API_TOKEN", "agent-client-test-token")
+    monkeypatch.setenv("GERYON_API_TOKEN", "agent-client-test-token-0123456789abcdef")
     monkeypatch.setattr(client_module.time, "sleep", lambda _seconds: None)
     sent_payloads = []
 
@@ -52,7 +52,7 @@ def test_result_retry_reuses_identical_envelope(monkeypatch, client_module):
 
     def fake_post(_url, *, json, headers, timeout):
         sent_payloads.append(json.copy())
-        assert headers["X-API-Key"] == "agent-client-test-token"
+        assert headers["X-API-Key"] == "agent-client-test-token-0123456789abcdef"
         assert timeout == 15
         if len(sent_payloads) == 1:
             raise requests.ConnectionError("temporary network interruption")
