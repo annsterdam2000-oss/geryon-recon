@@ -91,8 +91,11 @@ class MaxRequestBodySizeMiddleware:
 async def _cleanup_loop():
     """Reap stale agents even when no browser panel is polling the API."""
     while True:
-        cleanup()
         await asyncio.sleep(5)
+        try:
+            cleanup()
+        except Exception as exc:
+            print(f"[!] background cleanup failed: {type(exc).__name__}: {exc}")
 
 
 @asynccontextmanager
