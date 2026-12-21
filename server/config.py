@@ -63,6 +63,11 @@ def _is_strong_api_token(value: str | None) -> bool:
     frequencies = Counter(value)
     if len(frequencies) < 12:
         return False
+    if any(
+        len(value) % period == 0 and value == value[:period] * (len(value) // period)
+        for period in range(1, min(16, len(value) // 2) + 1)
+    ):
+        return False
     entropy = -sum(
         (count / len(value)) * math.log2(count / len(value))
         for count in frequencies.values()
