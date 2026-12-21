@@ -57,7 +57,7 @@ class ResultEnvelope(ContractModel):
     @classmethod
     def result_data_size_is_bounded(cls, value: dict[str, Any]) -> dict[str, Any]:
         try:
-            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            encoded = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
         except (TypeError, ValueError, RecursionError) as exc:
             raise ValueError("result data must be JSON serializable") from exc
         if len(encoded) > 1_000_000:
