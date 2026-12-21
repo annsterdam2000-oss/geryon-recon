@@ -51,11 +51,11 @@ def test_registry_passes_context_to_opted_in_module(monkeypatch):
 def test_registry_keeps_legacy_string_adapter_for_non_migrated_modules(monkeypatch):
     registry_module = _load_agent_registry_module()
     captured = {}
-    monkeypatch.setitem(
-        registry_module.MODULE_FUNCS,
-        "domain",
-        lambda target: captured.setdefault("target", target) or {"ok": True},
-    )
+    def legacy_handler(target):
+        captured["target"] = target
+        return {"ok": True}
+
+    monkeypatch.setitem(registry_module.MODULE_FUNCS, "domain", legacy_handler)
     try:
         registry = registry_module.build_agent_registry()
         result = registry.execute(
