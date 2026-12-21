@@ -4,6 +4,7 @@ import importlib
 import importlib.util
 import os
 import sys
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -73,7 +74,7 @@ def test_http_protocol_v2_task_to_canonical_result(monkeypatch):
         "module_versions": {"domain": "legacy-1.x"},
         "capabilities": ["task-envelope-v2", "result-envelope-v2"],
         "current_task": None,
-        "last_seen": 1,
+        "last_seen": time.time(),
         "hostname": "test-host",
         "info": {},
     }
@@ -141,3 +142,10 @@ def test_http_protocol_v2_task_to_canonical_result(monkeypatch):
         )
         assert duplicate.status_code == 200
         assert duplicate.json() == {"ok": True, "duplicate": True}
+
+        oversized = client.post(
+            "/task",
+            content=b"x" * (server_module.MAX_REQUEST_BODY_BYTES + 1),
+            headers=headers,
+        )
+        assert oversized.status_code == 413
