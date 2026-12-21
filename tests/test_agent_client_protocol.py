@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 import requests
+import secrets
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -286,7 +287,8 @@ def test_v2_result_unknown_agent_404_requests_reregistration(monkeypatch, client
 
 
 def test_agent_client_uses_same_low_entropy_token_policy(client_module):
-    assert client_module._is_strong_api_token("0123456789abcdef" * 4) is True
+    assert client_module._is_strong_api_token(secrets.token_hex(32)) is True
     assert client_module._is_strong_api_token("a" * 64) is False
     assert client_module._is_strong_api_token("abc123" * 8) is False
+    assert client_module._is_strong_api_token("0123456789abcdef" * 4) is False
     assert client_module._is_strong_api_token(" " * 64) is False
