@@ -19,10 +19,13 @@ from geryon_core.agents import supports_module
 from module_catalog import MODULE_CATALOG
 from geryon_core.legacy import legacy_result_to_envelope
 from geryon_core.task_lifecycle import transition_task
+from geryon_core.constants import TASK_LEASE_SECONDS
 from result_store import result_store
 
 
 router = APIRouter()
+BOT_PERSIST_INTERVAL = 15
+_LAST_BOT_PERSIST: dict[str, float] = {}
 
 
 @router.post("/register", dependencies=[Depends(verify_token)])
@@ -75,6 +78,7 @@ async def register(req: RegisterReq):
     BOTS[bot_id] = bot
     bot["bot_id"] = bot_id
     db.save_bot(bot)
+    _LAST_BOT_PERSIST[bot_id] = bot["last_seen"]
 
     print(f"[+] {agent_name} registered (id: {bot_id}) modules={req.modules}")
     await broadcast({"type": "bots", "bots": bots_snapshot()})
@@ -86,19 +90,32 @@ async def heartbeat(bot_id: str, req: Optional[HeartbeatReq] = None):
     if bot_id not in BOTS:
         return {"ok": False, "error": "unknown bot"}
 
-    BOTS[bot_id]["last_seen"] = time.time()
+    now = time.time()
+    bot = BOTS[bot_id]
+    bot["last_seen"] = now
 
     if req is not None and req.hardware is not None:
-        BOTS[bot_id].setdefault("info", {})
-        BOTS[bot_id]["info"]["hardware"] = req.hardware
+        bot.setdefault("info", {})
+        bot["info"]["hardware"] = req.hardware
+
+    # Keep liveness current in memory, but avoid writing the SQLite row on
+    # every 2-second heartbeat. Hardware updates are persisted immediately.
+    if (
+        (req is not None and req.hardware is not None)
+        or now - _LAST_BOT_PERSIST.get(bot_id, 0) >= BOT_PERSIST_INTERVAL
+    ):
+        db.save_bot(bot)
+        _LAST_BOT_PERSIST[bot_id] = now
+
+    for stale_id in tuple(_LAST_BOT_PERSIST):
+        if stale_id not in BOTS:
+            _LAST_BOT_PERSIST.pop(stale_id, None)
 
     task = None
-    bot = BOTS[bot_id]
     if bot.get("protocol_version") == "2":
         current_id = bot.get("current_task")
         current = TASKS.get(current_id) if current_id else None
         if current and current.get("status") == "running" and current.get("bot_id") == bot_id:
-            now = time.time()
             lease_until = current.get("lease_expires_at")
             if not isinstance(lease_until, (int, float)) or lease_until <= now:
                 attempt = int(current.get("attempt", 1))
@@ -117,8 +134,8 @@ async def heartbeat(bot_id: str, req: Optional[HeartbeatReq] = None):
                 bot["current_task"] = None
                 db.save_task(current)
                 recompute_parents()
-            else:
-                current["lease_expires_at"] = now + 120
+            elif lease_until - now <= TASK_LEASE_SECONDS / 2:
+                current["lease_expires_at"] = now + TASK_LEASE_SECONDS
                 db.save_task(current)
     elif bot["current_task"] is None:
         task = _find_task_for_bot(bot_id)
