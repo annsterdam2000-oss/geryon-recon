@@ -5,6 +5,7 @@ from sites import COMPOSITE_MODULES
 from models import TaskReq
 from state import BOTS, TASKS, is_parent, broadcast, bots_snapshot, tasks_snapshot
 from logic import cleanup, create_composite_task, create_simple_task
+from geryon_core.task_lifecycle import transition_task
 from deps import verify_token
 from module_catalog import MODULE_CATALOG
 import db
@@ -56,10 +57,19 @@ async def remove_bot(bot_id: str):
         
     cur = BOTS[bot_id].get("current_task")
     if cur and cur in TASKS and TASKS[cur]["status"] == "running":
-        TASKS[cur]["status"] = "pending"
-        TASKS[cur]["bot_id"] = None
-        TASKS[cur]["started_at"] = None
-        db.save_task(TASKS[cur])
+        task = TASKS[cur]
+        transition_task(
+            task,
+            "pending",
+            actor="operator",
+            event="task:agent_removed",
+            details={"agent_id": bot_id},
+        )
+        task["bot_id"] = None
+        task["started_at"] = None
+        task["lease_issued_at"] = None
+        task["lease_expires_at"] = None
+        db.save_task(task)
         
     del BOTS[bot_id]
     
