@@ -245,3 +245,25 @@ def test_agent_reregisters_when_server_forgets_agent(agent_entrypoint, monkeypat
 
     assert client.register_calls == 2
     assert client.heartbeat_calls == 2
+
+
+def test_agent_stops_when_server_rejects_api_token(agent_entrypoint, monkeypatch):
+    class FakeClient:
+        protocol_version = "1"
+
+        def __init__(self, *_args):
+            self.register_calls = 0
+
+        def register(self):
+            self.register_calls += 1
+            return "agent-1"
+
+        def heartbeat(self):
+            raise agent_entrypoint.AgentAuthenticationError("unauthorized")
+
+    client = FakeClient()
+    monkeypatch.setattr(agent_entrypoint, "ServerClient", lambda *_args: client)
+
+    agent_entrypoint.agent_loop()
+
+    assert client.register_calls == 1
