@@ -45,7 +45,17 @@ def _task_page(task_id: str, *, module=None, status=None, target=None, limit=100
     )
 
 
+def _task_size(task_id: str, *, module=None, status=None, target=None) -> int:
+    return result_store.size_results(
+        task_ids=_task_ids(task_id), module=module, status=status, target=target,
+    )
+
+
 DEFAULT_MAX_ATTEMPTS = 3
+MAX_RESULT_PAGE_BYTES = 16 * 1024 * 1024
+MAX_ANALYTICS_BYTES = 32 * 1024 * 1024
+MAX_COMPARE_BYTES = 16 * 1024 * 1024
+MAX_REPORT_BYTES = 32 * 1024 * 1024
 
 
 def _clear_agent_task(agent_id: str, task_id: str) -> None:
@@ -363,16 +373,27 @@ async def list_results(
     offset: int = Query(default=0, ge=0),
 ):
     if task_id:
+        page_bytes = result_store.size_results(
+            task_ids=_task_ids(task_id), module=module, status=status, target=target,
+            limit=limit, offset=offset,
+        )
+        total = _task_count(task_id, module=module, status=status, target=target)
+        if page_bytes > MAX_RESULT_PAGE_BYTES:
+            raise HTTPException(status_code=413, detail="Result page exceeds the 16 MB response limit; reduce the page size")
         items = _task_page(
             task_id, module=module, status=status, target=target,
             limit=limit, offset=offset,
         )
-        total = _task_count(task_id, module=module, status=status, target=target)
     else:
-        items = result_store.list_results(
+        page_bytes = result_store.size_results(
             module=module, status=status, target=target, limit=limit, offset=offset,
         )
         total = result_store.count_results(module=module, status=status, target=target)
+        if page_bytes > MAX_RESULT_PAGE_BYTES:
+            raise HTTPException(status_code=413, detail="Result page exceeds the 16 MB response limit; reduce the page size")
+        items = result_store.list_results(
+            module=module, status=status, target=target, limit=limit, offset=offset,
+        )
     return {
         "items": [item.model_dump(mode="json") for item in items],
         "limit": limit,
@@ -392,6 +413,12 @@ async def analytics_overview(
         _task_count(task_id, module=module, status=status)
         if task_id else result_store.count_results(module=module, status=status)
     )
+    total_bytes = (
+        _task_size(task_id, module=module, status=status)
+        if task_id else result_store.size_results(module=module, status=status)
+    )
+    if total_bytes > MAX_ANALYTICS_BYTES:
+        raise HTTPException(status_code=413, detail="Analytics input exceeds the 32 MB processing limit; narrow the filters")
     cap = 10000
     fetch = min(total, cap)
     items = []
@@ -417,6 +444,10 @@ async def analytics_compare(
 ):
     left_total = _task_count(left_task_id)
     right_total = _task_count(right_task_id)
+    left_bytes = _task_size(left_task_id)
+    right_bytes = _task_size(right_task_id)
+    if left_bytes > MAX_COMPARE_BYTES or right_bytes > MAX_COMPARE_BYTES:
+        raise HTTPException(status_code=413, detail="Each comparison input is limited to 16 MB; narrow the task scope")
     cap = 10000
     left = [
         item
@@ -443,6 +474,9 @@ async def task_report(
     total = _task_count(task_id)
     if total > 10000:
         raise HTTPException(status_code=413, detail="Report exceeds 10000 results; narrow the task scope before exporting")
+    total_bytes = _task_size(task_id)
+    if total_bytes > MAX_REPORT_BYTES:
+        raise HTTPException(status_code=413, detail="Report exceeds the 32 MB payload limit; narrow the task scope before exporting")
     items = _task_page(task_id, limit=500, offset=0) if total <= 500 else [item for offset in range(0, total, 500) for item in _task_page(task_id, limit=500, offset=offset)]
     if not items:
         raise HTTPException(status_code=404, detail="No canonical results for this task")
