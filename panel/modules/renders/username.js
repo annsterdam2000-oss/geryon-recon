@@ -1,5 +1,5 @@
 // panel/modules/renders/username.js
-import { escapeHtml } from "../utils.js";
+import { escapeHtml, safeHttpUrl } from "../utils.js";
 
 export function renderUsernameResult(r, subtasksFull) {
     const parts = [];
@@ -54,9 +54,10 @@ export function renderUsernameResult(r, subtasksFull) {
                    : item.status === "cancelled" ? "⏹"
                    : item.status === "error" ? "❗"
                    : "⚠";
-        const link = item.url
-            ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${escapeHtml(item.url)}</a>`
-            : "";
+        const safeUrl = safeHttpUrl(item.url);
+        const link = safeUrl
+            ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(safeUrl)}</a>`
+            : escapeHtml(item.url || "");
         const err = item.error ? `<span class="warn-text">(${escapeHtml(item.error)})</span>` : "";
         return `
             <tr class="us-row ${cls}" data-status="${escapeHtml(item.status)}">
