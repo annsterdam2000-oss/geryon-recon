@@ -20,6 +20,18 @@ export function escapeHtml(s) {
         .replaceAll('"', "&quot;");
 }
 
+export function safeHttpUrl(value) {
+    if (typeof value !== "string" || value.length > 2048) return null;
+    try {
+        const url = new URL(value);
+        return url.protocol === "http:" || url.protocol === "https:"
+            ? url.href
+            : null;
+    } catch {
+        return null;
+    }
+}
+
 export function simpleHash(str) {
     let h = 0;
     for (let i = 0; i < str.length; i++) {

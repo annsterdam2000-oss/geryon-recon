@@ -1,5 +1,5 @@
 // panel/modules/renders/person.js
-import { escapeHtml } from "../utils.js";
+import { escapeHtml, safeHttpUrl } from "../utils.js";
 
 export function renderPersonResult(r) {
     const parts = [];
@@ -31,17 +31,22 @@ export function renderPersonResult(r) {
     }
 
     if (mentions.length) {
-        const rows = mentions.map(m => `
-            <tr>
-                <td class="us-site"><b>${escapeHtml(m.source)}</b></td>
-                <td class="us-url">
-                    <a href="${escapeHtml(m.url)}" target="_blank" rel="noopener">
-                        ${escapeHtml(m.title || m.url)}
-                    </a>
-                    ${m.snippet ? `<div class="snippet">${escapeHtml(m.snippet)}</div>` : ""}
-                </td>
-            </tr>
-        `).join("");
+        const rows = mentions.map(m => {
+            const href = safeHttpUrl(m.url);
+            const label = escapeHtml(m.title || m.url || "Ссылка недоступна");
+            const link = href
+                ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+                : label;
+            return `
+                <tr>
+                    <td class="us-site"><b>${escapeHtml(m.source)}</b></td>
+                    <td class="us-url">
+                        ${link}
+                        ${m.snippet ? `<div class="snippet">${escapeHtml(m.snippet)}</div>` : ""}
+                    </td>
+                </tr>
+            `;
+        }).join("");
 
         parts.push(`
             <details open>
