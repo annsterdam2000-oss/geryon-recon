@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-from client import AgentRegistrationError, ServerClient
+from client import AgentAuthenticationError, AgentRegistrationError, ServerClient
 from modules import MODULE_FUNCS
 from module_registry import build_agent_registry
 from task_context import build_module_context
@@ -164,6 +164,9 @@ def agent_loop(fallback_name: str = "agent"):
                 data = client.heartbeat()
                 if data.get("task") and not handle_task(client, data["task"]):
                     return
+        except AgentAuthenticationError as exc:
+            print(f"[{fallback_name}] [X] authentication failed: {exc}; stopping agent")
+            return
         except AgentRegistrationError as exc:
             print(f"[{fallback_name}] [!] agent registration expired: {exc}; registering again")
             client.register()
