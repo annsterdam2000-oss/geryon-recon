@@ -47,7 +47,14 @@ if not 1 <= PORT <= 65535:
 API_TOKEN = os.getenv("GERYON_API_TOKEN")
 if (
     not API_TOKEN
-    or API_TOKEN == "change_this_to_a_long_random_secret"
+    or API_TOKEN in {
+    "change_this_to_a_long_random_secret",
+    "REPLACE_WITH_A_RANDOM_SECRET_AT_LEAST_32_CHARACTERS",
+    "changeme",
+    "change-me",
+    "secret",
+    "password",
+}
     or len(API_TOKEN) < 32
 ):
     raise RuntimeError(
