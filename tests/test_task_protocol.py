@@ -257,6 +257,7 @@ def test_late_heartbeat_cannot_resurrect_expired_lease(monkeypatch):
 
     monkeypatch.setattr(agent_routes, "broadcast", no_broadcast)
     BOTS["agent-late"] = {
+        "bot_id": "agent-late",
         "protocol_version": "2",
         "last_seen": time.time(),
         "current_task": "task-late",
