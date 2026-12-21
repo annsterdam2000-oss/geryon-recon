@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 from client import ServerClient
 from modules import MODULE_FUNCS
 from module_registry import build_agent_registry
-from geryon_core import ModuleContext, TargetRef
+from task_context import build_module_context
 
 # Загружаем .env из папки server (на уровень выше)
 dotenv_path = Path(__file__).resolve().parent.parent / "server" / ".env"
@@ -69,14 +69,7 @@ def handle_task(client: ServerClient, task: dict):
         else:
             try:
                 if task.get("_v2"):
-                    envelope = task["_v2"]
-                    context = ModuleContext(
-                        task_id=task_id,
-                        agent_id=client.bot_id,
-                        target=TargetRef(**envelope["target"]),
-                        parameters=envelope.get("parameters", {}),
-                        attempt=int(envelope.get("attempt", 1)),
-                    )
+                    context = build_module_context(task["_v2"], client.bot_id)
                     outcome = MODULE_REGISTRY.execute(task_type, context)
                     status = outcome.status
                     result = outcome.data
@@ -106,6 +99,7 @@ def handle_task(client: ServerClient, task: dict):
         client.send_result_v2(task, status, result, error)
     else:
         client.send_result(task_id, status, result, error)
+
 
 def agent_loop(fallback_name: str = "agent"):
     # Теперь SERVER берется из конфига сверху
