@@ -53,6 +53,9 @@ class MemoryResultStore:
     def list_results(self, **_filters):
         return list(self.items.values())
 
+    def size_results(self, **_filters):
+        return sum(len(item.model_dump_json().encode("utf-8")) for item in self.items.values())
+
 
 def test_http_protocol_v2_task_to_canonical_result(monkeypatch):
     """Проверяет реальный HTTP-маршрут от выдачи задачи до сохранения результата."""
@@ -284,3 +287,16 @@ def test_legacy_retry_uses_a_new_result_identity_for_each_attempt(monkeypatch):
     assert str(second_id) in store.items
     assert str(first_id) in store.items
     assert len(store.items) == 2
+
+
+
+def test_result_listing_rejects_pages_over_the_response_byte_budget(monkeypatch):
+    store = MemoryResultStore()
+    monkeypatch.setattr(v2, "result_store", store)
+    monkeypatch.setattr(v2, "MAX_RESULT_PAGE_BYTES", 1)
+    monkeypatch.setattr(store, "size_results", lambda **_filters: 2)
+
+    with pytest.raises(Exception) as exc:
+        asyncio.run(v2.list_results(limit=100, offset=0))
+
+    assert getattr(exc.value, "status_code", None) == 413
