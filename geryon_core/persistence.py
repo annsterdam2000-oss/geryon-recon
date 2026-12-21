@@ -251,3 +251,55 @@ class SQLiteResultStore:
                 "SELECT COUNT(*) AS total FROM results" + where, parameters
             ).fetchone()
         return int(row["total"])
+
+    def size_results(
+        self,
+        *,
+        task_ids: list[str] | None = None,
+        task_id: str | None = None,
+        module: str | None = None,
+        status: str | None = None,
+        target: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> int:
+        """Return serialized payload bytes without loading result bodies.
+
+        When limit is supplied, measure only the same ordered page that
+        list_results/list_for_tasks would return.
+        """
+        if task_ids is not None:
+            if not task_ids:
+                return 0
+            unique_ids = list(dict.fromkeys(task_ids))
+            clauses = [f"task_id IN ({','.join('?' for _ in unique_ids)})"]
+            parameters: list[object] = list(unique_ids)
+        else:
+            clauses = []
+            parameters = []
+            if task_id is not None:
+                clauses.append("task_id = ?")
+                parameters.append(task_id)
+
+        for column, value in (("module", module), ("status", status), ("target_value", target)):
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                parameters.append(value)
+
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        if limit is not None:
+            if not 1 <= limit <= 500 or offset < 0:
+                raise ValueError("invalid result page bounds")
+            query = (
+                "SELECT COALESCE(SUM(payload_bytes), 0) AS total_bytes FROM ("
+                "SELECT LENGTH(payload_json) AS payload_bytes FROM results"
+                + where
+                + " ORDER BY created_at DESC, result_id LIMIT ? OFFSET ?)"
+            )
+            parameters.extend((limit, offset))
+        else:
+            query = "SELECT COALESCE(SUM(LENGTH(payload_json)), 0) AS total_bytes FROM results" + where
+
+        with self._connection() as connection:
+            row = connection.execute(query, parameters).fetchone()
+        return int(row["total_bytes"])
