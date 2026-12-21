@@ -140,9 +140,9 @@ def module_domain(target: str) -> dict:
         else:
             result["http"] = {
                 "status": response.status_code,
-                "server": response.headers.get("Server"),
-                "powered_by": response.headers.get("X-Powered-By"),
-                "redirect": response.headers.get("Location"),
+                "server": response.headers.get("server"),
+                "powered_by": response.headers.get("x-powered-by"),
+                "redirect": response.headers.get("location"),
             }
     except Exception as exc:
         result["http"] = {"error": str(exc)}
@@ -215,7 +215,7 @@ def _check_one_subdomain(host: str, root: str) -> dict:
             info["alive"] = True
             info["http_status"] = response.status_code
             info["scheme"] = scheme
-            info["redirect"] = response.headers.get("Location")
+            info["redirect"] = response.headers.get("location")
             break
         except (OSError, ssl.SSLError, ValueError):
             continue
