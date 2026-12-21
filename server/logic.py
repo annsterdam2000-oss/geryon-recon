@@ -2,6 +2,8 @@
 import time
 import uuid
 import asyncio
+import re
+from urllib.parse import quote
 from typing import Optional
 
 from config import BOT_TIMEOUT, TASK_TIMEOUT, SUBTASK_TIMEOUT, TASK_MAX_RETRIES
@@ -56,6 +58,15 @@ def create_composite_task(task_type: str, target: str) -> str:
     sites = COMPOSITE_MODULES.get(task_type)
     if sites is None:
         raise ValueError(f"unknown composite task type: {task_type}")
+    if task_type == "username":
+        if (
+            not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?", target)
+            or ".." in target
+        ):
+            raise ValueError("username must be 1-64 ASCII letters, digits, dots, underscores or hyphens; no leading/trailing punctuation")
+        url_target = quote(target, safe="")
+    else:
+        url_target = quote(target, safe="")
 
     parent = _new_task(task_type, target)
     parent["subtasks"] = []
@@ -68,7 +79,7 @@ def create_composite_task(task_type: str, target: str) -> str:
             target,
             parent_id=parent["task_id"],
             site=site,
-            url=url_tpl.format(u=target),
+            url=url_tpl.format(u=url_target),
             found_codes=found,
             not_found_codes=notfound,
         )
