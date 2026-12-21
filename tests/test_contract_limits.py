@@ -55,3 +55,24 @@ def test_non_json_legacy_result_is_rejected_as_validation_error():
             status="done",
             result={"unsupported": object()},
         )
+
+
+
+def test_non_finite_numbers_are_rejected_in_result_json():
+    with pytest.raises(ValidationError, match="JSON serializable"):
+        ResultEnvelope(
+            task_id="task-1",
+            agent_id="agent-1",
+            module="domain",
+            status="success",
+            target=TargetRef(type="domain", value="example.org"),
+            data={"not_a_json_number": float("nan")},
+        )
+
+    with pytest.raises(ValidationError, match="JSON serializable"):
+        ResultReq(
+            task_id="task-1",
+            bot_id="agent-1",
+            status="done",
+            result={"not_a_json_number": float("inf")},
+        )
