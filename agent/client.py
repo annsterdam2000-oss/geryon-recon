@@ -64,8 +64,17 @@ class ServerClient:
                 print(f"[+] little {self.agent_name.lower()} registered "
                       f"modules={self.modules}")
                 return self.bot_id
-            except Exception as e:
-                print(f"[!] register failed: {e}, retry in 3s")
+            except requests.HTTPError as exc:
+                status = exc.response.status_code if exc.response is not None else None
+                if status is not None and 400 <= status < 500:
+                    raise RuntimeError(
+                        f"Agent registration rejected (HTTP {status}); "
+                        "check the API token and advertised module versions."
+                    ) from exc
+                print(f"[!] register failed: {exc}, retry in 3s")
+                time.sleep(3)
+            except Exception as exc:
+                print(f"[!] register failed: {exc}, retry in 3s")
                 time.sleep(3)
 
     def heartbeat(self):
@@ -134,6 +143,10 @@ class ServerClient:
                     print(f"[!] canonical result rejected (HTTP {response.status_code}): {response.text[:500]}")
                     return False
                 response.raise_for_status()
+                acknowledgement = response.json()
+                if not isinstance(acknowledgement, dict) or acknowledgement.get("ok") is not True:
+                    print(f"[!] canonical result was not acknowledged: {response.text[:500]}")
+                    return False
                 print(f"[+] canonical result {envelope['task_id']} accepted")
                 return True
             except Exception as exc:
@@ -160,10 +173,16 @@ class ServerClient:
                     timeout=10,
                 )
                 if r.status_code == 200:
-                    print(f"[+] result {task_id} sent successfully")
-                    return
-                else:
-                    print(f"[!] result send failed (HTTP {r.status_code}), retry {attempt+1}/{max_retries}")
+                    acknowledgement = r.json()
+                    if isinstance(acknowledgement, dict) and acknowledgement.get("ok") is True:
+                        print(f"[+] result {task_id} sent successfully")
+                        return True
+                    print(f"[!] result {task_id} was not acknowledged: {r.text[:500]}")
+                    return False
+                if 400 <= r.status_code < 500:
+                    print(f"[!] result rejected permanently (HTTP {r.status_code}): {r.text[:500]}")
+                    return False
+                print(f"[!] result send failed (HTTP {r.status_code}), retry {attempt+1}/{max_retries}")
             except Exception as e:
                 print(f"[!] result send failed: {e}, retry {attempt+1}/{max_retries}")
             
@@ -171,3 +190,4 @@ class ServerClient:
                 time.sleep(3)
         
         print(f"[X] CRITICAL: Could not send result for task {task_id} after {max_retries} attempts")
+        return False
