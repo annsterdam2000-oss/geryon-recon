@@ -104,6 +104,9 @@ async def lifespan(_app: FastAPI):
     print("[*] Geryon Recon — starting up...")
     db.init_db()
     result_store.initialize()
+    orphaned_results = result_store.delete_orphaned_results()
+    if orphaned_results:
+        print(f"[!] removed {orphaned_results} orphaned canonical results")
     load_from_db()
     print(f"[+] loaded {len(BOTS)} bots, {len(TASKS)} tasks from DB")
     reaper = asyncio.create_task(_cleanup_loop())
