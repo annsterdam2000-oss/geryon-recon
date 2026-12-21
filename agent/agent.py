@@ -4,6 +4,7 @@ import argparse
 import threading
 import time
 import os
+from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -100,11 +101,33 @@ def handle_task(client: ServerClient, task: dict):
         if not accepted:
             print(
                 f"[X] result for {task_id} was not acknowledged; "
-                "stopping this agent so the server lease can expire and the task can be retried"
+                "the agent will wait for the lease to expire before polling again"
             )
             return False
     else:
         client.send_result(task_id, status, result, error)
+    return True
+
+
+def _wait_for_v2_lease_expiry(envelope: dict) -> bool:
+    """Wait without heartbeats so an unacknowledged task can be requeued."""
+    raw_deadline = envelope.get("lease_expires_at")
+    if not isinstance(raw_deadline, str) or not raw_deadline.strip():
+        return False
+
+    normalized = raw_deadline.strip()
+    if normalized.endswith("Z"):
+        normalized = normalized[:-1] + "+00:00"
+    try:
+        deadline = datetime.fromisoformat(normalized)
+    except ValueError:
+        return False
+    if deadline.tzinfo is None or deadline.utcoffset() is None:
+        return False
+
+    remaining = (deadline - datetime.now(deadline.tzinfo)).total_seconds()
+    # A small grace period ensures the server observes the lease as expired.
+    time.sleep(max(0.0, remaining) + 0.5)
     return True
 
 
@@ -129,9 +152,17 @@ def agent_loop(fallback_name: str = "agent"):
                     if task["task_type"] == "http_check" and not task.get("url"):
                         task["url"] = task["target"]
                     if not handle_task(client, task):
-                        # Do not heartbeat again: that would keep renewing a lease
-                        # for a result the server has not acknowledged.
-                        return
+                        # Do not heartbeat or request the current task before its
+                        # lease expires: either action could renew the old lease.
+                        if not _wait_for_v2_lease_expiry(envelope):
+                            print(
+                                f"[X] cannot determine lease deadline for {task['task_id']}; "
+                                "stopping this agent to avoid renewing an unacknowledged task"
+                            )
+                            return
+                        # The next heartbeat lets the server expire/requeue the
+                        # lease; next_task_v2 can then claim the retry.
+                        continue
             else:
                 data = client.heartbeat()
                 if data.get("task"):
