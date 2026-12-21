@@ -1,4 +1,5 @@
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -32,6 +33,6 @@ def test_server_rejects_long_but_low_entropy_api_tokens(tmp_path):
 
 
 def test_server_accepts_random_looking_hex_api_token(tmp_path):
-    token = "0123456789abcdef" * 4
+    token = secrets.token_hex(32)
     result = _run_config_import(tmp_path, token)
     assert result.returncode == 0, result.stderr
