@@ -230,3 +230,55 @@ def test_v2_result_authentication_error_is_not_retried(monkeypatch, client_modul
 
     with pytest.raises(client_module.AgentAuthenticationError):
         client.send_result_v2(task, "success", {})
+
+
+
+def test_v2_result_for_deleted_task_does_not_reregister_agent(monkeypatch, client_module):
+    class Response:
+        status_code = 404
+        text = '{"detail":"Unknown task"}'
+
+        @staticmethod
+        def json():
+            return {"detail": "Unknown task"}
+
+    monkeypatch.setattr(client_module.requests, "post", lambda *_args, **_kwargs: Response())
+    client = client_module.ServerClient("http://localhost:5555", ["domain"])
+    client.bot_id = "agent-1"
+    task = {
+        "_v2": {
+            "task_id": "deleted-task",
+            "module": "domain",
+            "module_version": "legacy-1.x",
+            "attempt": 1,
+            "target": {"type": "legacy", "value": "example.org"},
+        }
+    }
+
+    assert client.send_result_v2(task, "success", {"ok": True}) is True
+
+
+def test_v2_result_unknown_agent_404_requests_reregistration(monkeypatch, client_module):
+    class Response:
+        status_code = 404
+        text = '{"detail":"Unknown agent"}'
+
+        @staticmethod
+        def json():
+            return {"detail": "Unknown agent"}
+
+    monkeypatch.setattr(client_module.requests, "post", lambda *_args, **_kwargs: Response())
+    client = client_module.ServerClient("http://localhost:5555", ["domain"])
+    client.bot_id = "forgotten-agent"
+    task = {
+        "_v2": {
+            "task_id": "task-1",
+            "module": "domain",
+            "module_version": "legacy-1.x",
+            "attempt": 1,
+            "target": {"type": "legacy", "value": "example.org"},
+        }
+    }
+
+    with pytest.raises(client_module.AgentRegistrationError):
+        client.send_result_v2(task, "success", {"ok": True})
