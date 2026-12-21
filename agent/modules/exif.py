@@ -1,19 +1,17 @@
 # agent/modules/exif.py
+"""Read EXIF metadata from a local image or a bounded public image URL."""
 import io
 import os
-import tempfile
+import warnings
 from fractions import Fraction
-from urllib.parse import urlparse
 
-import requests
 from PIL import Image, ExifTags
 
+from ._scope import request_public_http
 
 IMAGE_TIMEOUT = 15
 IMAGE_MAX_SIZE = 20 * 1024 * 1024  # 20 MB
-IMAGE_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " \
-                   "AppleWebKit/537.36 (KHTML, like Gecko) " \
-                   "Chrome/120.0 Safari/537.36"
+IMAGE_MAX_PIXELS = 40_000_000
 
 
 def module_exif(target: str) -> dict:
@@ -23,130 +21,98 @@ def module_exif(target: str) -> dict:
     if not target:
         return {"error": "empty target"}
 
-    # --- получаем байты изображения ---
     is_url = target.lower().startswith(("http://", "https://"))
     result["source"] = "url" if is_url else "file"
 
-    if is_url:
-        data = _download_image(target)
-    else:
-        data = _read_local_image(target)
-
+    data = _download_image(target) if is_url else _read_local_image(target)
     if isinstance(data, dict) and data.get("error"):
         return {**result, **data}
 
     result["size_bytes"] = len(data)
 
-    # --- открываем через Pillow ---
     try:
-        img = Image.open(io.BytesIO(data))
-        img.load()  # форсируем загрузку
-    except Exception as e:
-        return {**result, "error": f"cannot open image: {e}"}
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            img = Image.open(io.BytesIO(data))
+            try:
+                if img.width * img.height > IMAGE_MAX_PIXELS:
+                    return {**result, "error": "image dimensions exceed the pixel limit"}
+                img.load()
+                result["format"] = img.format
+                result["mode"] = img.mode
+                result["dimensions"] = {"width": img.width, "height": img.height}
+                exif = img.getexif()
+                if not exif:
+                    result["has_exif"] = False
+                    result["raw"] = {}
+                    return result
 
-    result["format"] = img.format
-    result["mode"] = img.mode
-    result["dimensions"] = {"width": img.width, "height": img.height}
+                result["has_exif"] = True
+                raw = {}
+                for tag_id, value in exif.items():
+                    tag_name = ExifTags.TAGS.get(tag_id, str(tag_id))
+                    if tag_name != "GPSInfo":
+                        raw[tag_name] = _safe_value(value)
+                result["raw"] = raw
+                result["datetime"] = raw.get("DateTime") or raw.get("DateTimeOriginal")
+                result["make"] = raw.get("Make")
+                result["model"] = raw.get("Model")
+                result["software"] = raw.get("Software")
+                result["orientation"] = raw.get("Orientation")
+                if result["make"] or result["model"]:
+                    result["device"] = {
+                        "make": result["make"],
+                        "model": result["model"],
+                    }
 
-    # --- EXIF ---
-    try:
-        exif = img.getexif()
-    except Exception as e:
-        return {**result, "error": f"cannot read exif: {e}"}
+                gps = _extract_gps(exif)
+                if gps:
+                    result["has_gps"] = True
+                    result["gps"] = gps
+                else:
+                    result["has_gps"] = False
+                return result
+            finally:
+                img.close()
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning):
+        return {**result, "error": "image exceeds the safe pixel limit"}
+    except Exception as exc:
+        return {**result, "error": f"cannot read image metadata: {type(exc).__name__}"}
 
-    if not exif:
-        result["has_exif"] = False
-        result["raw"] = {}
-        return result
-
-    result["has_exif"] = True
-
-    # --- разбор тегов ---
-    raw = {}
-    for tag_id, value in exif.items():
-        tag_name = ExifTags.TAGS.get(tag_id, str(tag_id))
-        # GPSInfo — отдельный вложенный блок
-        if tag_name == "GPSInfo":
-            continue
-        raw[tag_name] = _safe_value(value)
-    result["raw"] = raw
-
-    # --- основные поля ---
-    result["datetime"] = raw.get("DateTime") or raw.get("DateTimeOriginal")
-    result["make"] = raw.get("Make")
-    result["model"] = raw.get("Model")
-    result["software"] = raw.get("Software")
-    result["orientation"] = raw.get("Orientation")
-
-    if result["make"] or result["model"]:
-        result["device"] = {
-            "make": result["make"],
-            "model": result["model"],
-        }
-
-    # --- GPS ---
-    gps = _extract_gps(exif)
-    if gps:
-        result["has_gps"] = True
-        result["gps"] = gps
-    else:
-        result["has_gps"] = False
-
-    return result
-
-
-# ---------- получение файла ----------
 
 def _download_image(url: str) -> bytes | dict:
     try:
-        r = requests.get(
+        response = request_public_http(
             url,
+            method="GET",
             timeout=IMAGE_TIMEOUT,
-            headers={"User-Agent": IMAGE_USER_AGENT},
-            stream=True,
+            max_bytes=IMAGE_MAX_SIZE,
         )
-        r.raise_for_status()
-
-        # размер
-        content_length = r.headers.get("Content-Length")
-        if content_length and int(content_length) > IMAGE_MAX_SIZE:
-            return {"error": f"image too large ({content_length} bytes)"}
-
-        # читаем с ограничением
-        chunks = []
-        total = 0
-        for chunk in r.iter_content(chunk_size=65536):
-            total += len(chunk)
-            if total > IMAGE_MAX_SIZE:
-                return {"error": f"image too large (>{IMAGE_MAX_SIZE} bytes)"}
-            chunks.append(chunk)
-
-        return b"".join(chunks)
-    except requests.exceptions.Timeout:
-        return {"error": "timeout"}
-    except requests.exceptions.ConnectionError:
-        return {"error": "connection error"}
-    except requests.exceptions.HTTPError as e:
-        code = e.response.status_code if e.response is not None else "?"
-        return {"error": f"HTTP {code}"}
-    except Exception as e:
-        return {"error": str(e)}
+        if response["too_large"]:
+            return {"error": f"image too large (limit {IMAGE_MAX_SIZE} bytes)"}
+        if response["status_code"] < 200 or response["status_code"] >= 300:
+            return {
+                "error": f"HTTP {response['status_code']} (redirects are not followed)"
+            }
+        if not response["body"]:
+            return {"error": "empty image response"}
+        return response["body"]
+    except Exception as exc:
+        return {"error": f"public image download failed: {type(exc).__name__}"}
 
 
 def _read_local_image(path: str) -> bytes | dict:
     if not os.path.isfile(path):
-        return {"error": f"file not found: {path}"}
+        return {"error": "file not found"}
     try:
         size = os.path.getsize(path)
         if size > IMAGE_MAX_SIZE:
             return {"error": f"file too large ({size} bytes)"}
-        with open(path, "rb") as f:
-            return f.read()
-    except Exception as e:
-        return {"error": str(e)}
+        with open(path, "rb") as file_obj:
+            return file_obj.read(IMAGE_MAX_SIZE + 1)
+    except Exception as exc:
+        return {"error": f"file read failed: {type(exc).__name__}"}
 
-
-# ---------- GPS ----------
 
 def _extract_gps(exif) -> dict | None:
     try:
@@ -157,8 +123,8 @@ def _extract_gps(exif) -> dict | None:
         return None
 
     def _to_deg(value):
-        d, m, s = value
-        return float(d) + float(m) / 60 + float(s) / 3600
+        degrees, minutes, seconds = value
+        return float(degrees) + float(minutes) / 60 + float(seconds) / 3600
 
     try:
         lat = _to_deg(gps_info[2])
@@ -185,24 +151,19 @@ def _extract_gps(exif) -> dict | None:
         return None
 
 
-# ---------- утилиты ----------
-
-def _safe_value(v):
-    """Приводит EXIF-значение к JSON-сериализуемому виду."""
-    if isinstance(v, bytes):
-        try:
-            return v.decode("utf-8", errors="replace")
-        except Exception:
-            return repr(v)
-    if isinstance(v, Fraction):
-        return float(v)
-    if isinstance(v, (tuple, list)):
-        return [_safe_value(x) for x in v]
-    if isinstance(v, dict):
-        return {str(k): _safe_value(val) for k, val in v.items()}
-    if isinstance(v, (int, float, str, bool)) or v is None:
-        return v
+def _safe_value(value):
+    """Convert EXIF values to JSON-serializable values."""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    if isinstance(value, Fraction):
+        return float(value)
+    if isinstance(value, (tuple, list)):
+        return [_safe_value(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _safe_value(item) for key, item in value.items()}
+    if isinstance(value, (int, float, str, bool)) or value is None:
+        return value
     try:
-        return str(v)
+        return str(value)
     except Exception:
-        return repr(v)
+        return repr(value)
