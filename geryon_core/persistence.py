@@ -292,13 +292,13 @@ class SQLiteResultStore:
                 raise ValueError("invalid result page bounds")
             query = (
                 "SELECT COALESCE(SUM(payload_bytes), 0) AS total_bytes FROM ("
-                "SELECT LENGTH(payload_json) AS payload_bytes FROM results"
+                "SELECT LENGTH(CAST(payload_json AS BLOB)) AS payload_bytes FROM results"
                 + where
                 + " ORDER BY created_at DESC, result_id LIMIT ? OFFSET ?)"
             )
             parameters.extend((limit, offset))
         else:
-            query = "SELECT COALESCE(SUM(LENGTH(payload_json)), 0) AS total_bytes FROM results" + where
+            query = "SELECT COALESCE(SUM(LENGTH(CAST(payload_json AS BLOB))), 0) AS total_bytes FROM results" + where
 
         with self._connection() as connection:
             row = connection.execute(query, parameters).fetchone()
