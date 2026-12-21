@@ -4,6 +4,7 @@ These models are additive: the 1.x API and agent payloads remain unchanged.
 """
 
 from datetime import datetime, timezone
+import json
 import re
 from typing import Any, Literal
 from uuid import UUID, uuid4
@@ -48,9 +49,27 @@ class ResultEnvelope(ContractModel):
     attempt: int = Field(default=1, ge=1, le=100)
     target: TargetRef
     data: dict[str, Any] = Field(default_factory=dict)
-    sources: list[ResultSource] = Field(default_factory=list)
-    errors: list[ResultError] = Field(default_factory=list)
-    warnings: list[str] = Field(default_factory=list)
+    sources: list[ResultSource] = Field(default_factory=list, max_length=100)
+    errors: list[ResultError] = Field(default_factory=list, max_length=100)
+    warnings: list[str] = Field(default_factory=list, max_length=100)
+
+    @field_validator("data")
+    @classmethod
+    def result_data_size_is_bounded(cls, value: dict[str, Any]) -> dict[str, Any]:
+        try:
+            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise ValueError("result data must be JSON serializable") from exc
+        if len(encoded) > 1_000_000:
+            raise ValueError("result data exceeds the 1 MB limit")
+        return value
+
+    @field_validator("warnings")
+    @classmethod
+    def warning_text_is_bounded(cls, value: list[str]) -> list[str]:
+        if any(not isinstance(item, str) or len(item) > 1000 for item in value):
+            raise ValueError("warnings must be strings of at most 1000 characters")
+        return value
 
     @field_validator("created_at")
     @classmethod
