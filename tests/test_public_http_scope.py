@@ -26,6 +26,8 @@ def test_request_uses_resolved_ip_and_does_not_follow_redirects(monkeypatch):
         return client_sock
 
     def send_response():
+        # Wait until the HTTP client has written its request before replying.
+        server_sock.recv(4096)
         server_sock.sendall(
             b"HTTP/1.1 302 Found\r\n"
             b"Location: http://127.0.0.1/private\r\n"
