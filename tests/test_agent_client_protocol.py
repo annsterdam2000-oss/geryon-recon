@@ -15,6 +15,7 @@ _AGENT_MODULE_NAMES = ("client", "modules", "sysinfo")
 
 @pytest.fixture
 def client_module(monkeypatch):
+    monkeypatch.setenv("GERYON_API_TOKEN", "agent-client-test-token-0123456789abcdef")
     previous = {
         name: module
         for name, module in sys.modules.items()
