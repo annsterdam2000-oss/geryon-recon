@@ -109,7 +109,7 @@ def _download_image(url: str) -> bytes | dict:
         )
         if response.status_code >= 400:
             return {"error": f"HTTP {response.status_code}"}
-        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         if content_type and not content_type.startswith("image/"):
             return {"error": "URL did not return an image content type"}
         if not response.content:
