@@ -12,6 +12,11 @@ from pathlib import Path
 import requests
 from dotenv import load_dotenv
 
+# Load the shared server configuration before importing the modules package:
+# exif.py and geo.py read their optional settings at import time.
+dotenv_path = Path(__file__).resolve().parent.parent / "server" / ".env"
+load_dotenv(dotenv_path=dotenv_path)
+
 from modules import sysinfo
 
 AGENT_VERSION = "2.0.0-dev"
@@ -26,10 +31,6 @@ class AgentAuthenticationError(RuntimeError):
 
 
 AGENT_CAPABILITIES = ["heartbeat", "module-version-advertisement", "task-envelope-v2", "result-envelope-v2", "lease-renewal"]
-
-# Ищем .env в папке server, которая находится на уровень выше
-dotenv_path = Path(__file__).resolve().parent.parent / "server" / ".env"
-load_dotenv(dotenv_path=dotenv_path)
 
 
 class ServerClient:
