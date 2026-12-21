@@ -1,15 +1,20 @@
 // panel/modules/renders/ip.js
-import { field, fmtDate, escapeHtml } from "../utils.js";
+import { field, fieldHtml, fmtDate, escapeHtml } from "../utils.js";
 
 export function renderIpResult(r) {
     const parts = [];
 
     const g = r.geo || {};
     if (Object.keys(g).length) {
-        const coords = (g.lat && g.lon) ? `${g.lat}, ${g.lon}` : null;
-        const mapLink = (g.lat && g.lon)
-            ? `<a href="https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lon}#map=12/${g.lat}/${g.lon}" target="_blank" rel="noopener">${coords}</a>`
-            : coords;
+        const lat = Number(g.lat);
+        const lon = Number(g.lon);
+        const validCoords = g.lat != null && g.lon != null
+            && Number.isFinite(lat) && Number.isFinite(lon)
+            && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+        const coords = validCoords ? `${lat}, ${lon}` : "—";
+        const mapLink = validCoords
+            ? `<a href="https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=12/${lat}/${lon}" target="_blank" rel="noopener noreferrer">${escapeHtml(coords)}</a>`
+            : escapeHtml(coords);
         parts.push(`
             <details open>
                 <summary>Гео</summary>
@@ -18,7 +23,7 @@ export function renderIpResult(r) {
                     ${field("Регион", g.region)}
                     ${field("Город", g.city)}
                     ${field("Индекс", g.zip)}
-                    ${field("Координаты", mapLink)}
+                    ${fieldHtml("Координаты", mapLink)}
                     ${field("Часовой пояс", g.timezone)}
                 </table>
             </details>
