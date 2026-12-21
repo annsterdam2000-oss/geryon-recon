@@ -7,7 +7,6 @@ import pytest
 
 AGENT_DIR = Path(__file__).resolve().parents[1] / "agent"
 _AGENT_MODULE_NAMES = ("client", "module_registry", "task_context", "modules")
-_MISSING = object()
 
 
 @pytest.fixture
