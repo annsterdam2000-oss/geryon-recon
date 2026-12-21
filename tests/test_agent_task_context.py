@@ -1,10 +1,10 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 
 import pytest
 
-from geryon_core import ModuleContext
+from geryon_core import ModuleContext, ModuleManifest, ModuleRegistry
 
 
 AGENT_DIR = Path(__file__).resolve().parents[1] / "agent"
@@ -62,3 +62,31 @@ def test_context_rejects_missing_or_naive_lease_deadline():
             _envelope(lease_expires_at="2026-12-22T12:05:00"),
             "agent-7",
         )
+
+
+def test_expired_lease_is_rejected_before_module_handler_runs():
+    expired = datetime.now(timezone.utc) - timedelta(seconds=1)
+    context = build_module_context(
+        _envelope(lease_expires_at=expired.isoformat()),
+        "agent-7",
+    )
+    called = []
+    registry = ModuleRegistry()
+    registry.register(
+        ModuleManifest(
+            name="ip",
+            input_schema={
+                "type": "object",
+                "required": ["target"],
+                "properties": {"target": {"type": "string", "minLength": 1}},
+            },
+            output_schema={"type": "object"},
+        ),
+        lambda _context: called.append(True) or {"ok": True},
+    )
+
+    outcome = registry.execute("ip", context)
+
+    assert outcome.status == "failed"
+    assert outcome.errors[0]["code"] == "deadline_exceeded"
+    assert called == []
