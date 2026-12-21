@@ -233,7 +233,7 @@ async def result(req: ResultReq):
             and envelope.module == task.get("task_type")
             and envelope.target.type == "legacy"
             and envelope.target.value == target_value
-            and envelope.module_version == "legacy-1.x"
+            and envelope.module_version in {"legacy", "legacy-1.x"}
         )
 
     def request_matches_existing(envelope) -> bool:
@@ -247,7 +247,7 @@ async def result(req: ResultReq):
             status=req.status,
             result=req.result,
             error=req.error,
-            module_version="legacy-1.x",
+            module_version=envelope.module_version,
             result_id=stable_result_id,
             created_at=envelope.created_at,
         )
