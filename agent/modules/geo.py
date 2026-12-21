@@ -38,6 +38,22 @@ NEARBY_CATEGORIES = {
 COORD_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$")
 
 
+_RATE_LOCK = threading.Lock()
+_LAST_REQUEST_AT = {"nominatim": 0.0, "overpass": 0.0}
+
+
+def _wait_for_rate_slot(service: str, interval_seconds: float) -> None:
+    """Space requests to public OSM services within this agent process."""
+    if service not in _LAST_REQUEST_AT or interval_seconds < 0:
+        raise ValueError("invalid rate-limit service or interval")
+    with _RATE_LOCK:
+        elapsed = time.monotonic() - _LAST_REQUEST_AT[service]
+        delay = interval_seconds - elapsed
+        if delay > 0:
+            time.sleep(delay)
+        _LAST_REQUEST_AT[service] = time.monotonic()
+
+
 def _bounded_json(response):
     chunks = []
     size = 0
