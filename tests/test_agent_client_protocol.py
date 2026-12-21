@@ -1,24 +1,40 @@
-"""Проверки клиентской отправки канонических результатов."""
+"""Проверки клиентской отправки результатов и импорта агента без побочных эффектов."""
 
-import importlib
+import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
 import requests
 
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENT_DIR = ROOT / "agent"
+_AGENT_MODULE_NAMES = ("client", "modules", "sysinfo")
 
 
-def test_result_retry_reuses_identical_envelope(monkeypatch):
-    monkeypatch.setenv("GERYON_API_TOKEN", "agent-client-test-token")
-    sys.path.insert(0, str(AGENT_DIR))
+@pytest.fixture
+def client_module(monkeypatch):
+    previous = {
+        name: module
+        for name, module in sys.modules.items()
+        if name in _AGENT_MODULE_NAMES or name.startswith("modules.")
+    }
+    monkeypatch.syspath_prepend(str(AGENT_DIR))
+    spec = importlib.util.spec_from_file_location("geryon_test_agent_client", AGENT_DIR / "client.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
     try:
-        client_module = importlib.import_module("client")
+        yield module
     finally:
-        sys.path.remove(str(AGENT_DIR))
+        for name in tuple(sys.modules):
+            if name in _AGENT_MODULE_NAMES or name.startswith("modules."):
+                sys.modules.pop(name, None)
+        sys.modules.update(previous)
 
+
+def test_result_retry_reuses_identical_envelope(monkeypatch, client_module):
+    monkeypatch.setenv("GERYON_API_TOKEN", "agent-client-test-token")
     monkeypatch.setattr(client_module.time, "sleep", lambda _seconds: None)
     sent_payloads = []
 
@@ -29,6 +45,10 @@ def test_result_retry_reuses_identical_envelope(monkeypatch):
         @staticmethod
         def raise_for_status():
             return None
+
+        @staticmethod
+        def json():
+            return {"ok": True}
 
     def fake_post(_url, *, json, headers, timeout):
         sent_payloads.append(json.copy())
@@ -63,3 +83,52 @@ def test_result_retry_reuses_identical_envelope(monkeypatch):
     assert sent_payloads[0]["result_id"] == sent_payloads[1]["result_id"]
     assert sent_payloads[0]["attempt"] == 2
     assert sent_payloads[0]["warnings"] == ["limited response"]
+
+
+def test_legacy_result_requires_explicit_acknowledgement(monkeypatch, client_module):
+    class Response:
+        status_code = 200
+        text = '{"ok": false, "error": "task already completed"}'
+
+        @staticmethod
+        def json():
+            return {"ok": False}
+
+    monkeypatch.setattr(client_module.requests, "post", lambda *_args, **_kwargs: Response())
+    client = client_module.ServerClient("http://localhost:5555", ["domain"])
+    client.bot_id = "agent-1"
+
+    assert client.send_result("task-1", "done", {"ok": True}) is False
+
+
+def test_legacy_result_accepts_positive_acknowledgement(monkeypatch, client_module):
+    class Response:
+        status_code = 200
+        text = '{"ok": true}'
+
+        @staticmethod
+        def json():
+            return {"ok": True}
+
+    monkeypatch.setattr(client_module.requests, "post", lambda *_args, **_kwargs: Response())
+    client = client_module.ServerClient("http://localhost:5555", ["domain"])
+    client.bot_id = "agent-1"
+
+    assert client.send_result("task-1", "done", {"ok": True}) is True
+
+
+def test_registration_does_not_retry_permanent_auth_error(monkeypatch, client_module):
+    response = requests.Response()
+    response.status_code = 401
+    error = requests.HTTPError("unauthorized", response=response)
+
+    class FailedResponse:
+        def raise_for_status(self):
+            raise error
+
+    monkeypatch.setattr(client_module.requests, "post", lambda *_args, **_kwargs: FailedResponse())
+    monkeypatch.setattr(client_module.ServerClient, "get_info", lambda _self: {})
+
+    client = client_module.ServerClient("http://localhost:5555", ["domain"])
+    with pytest.raises(RuntimeError, match="registration rejected"):
+        client.register()
