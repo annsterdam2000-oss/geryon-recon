@@ -96,9 +96,16 @@ def handle_task(client: ServerClient, task: dict):
     elapsed = round(time.time() - t0, 2)
     print(f"[=] task {task_id} -> {status} за {elapsed}с")
     if task.get("_v2"):
-        client.send_result_v2(task, status, result, error)
+        accepted = client.send_result_v2(task, status, result, error)
+        if not accepted:
+            print(
+                f"[X] result for {task_id} was not acknowledged; "
+                "stopping this agent so the server lease can expire and the task can be retried"
+            )
+            return False
     else:
         client.send_result(task_id, status, result, error)
+    return True
 
 
 def agent_loop(fallback_name: str = "agent"):
@@ -121,7 +128,10 @@ def agent_loop(fallback_name: str = "agent"):
                     }
                     if task["task_type"] == "http_check" and not task.get("url"):
                         task["url"] = task["target"]
-                    handle_task(client, task)
+                    if not handle_task(client, task):
+                        # Do not heartbeat again: that would keep renewing a lease
+                        # for a result the server has not acknowledged.
+                        return
             else:
                 data = client.heartbeat()
                 if data.get("task"):
