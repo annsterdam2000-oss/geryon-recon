@@ -4,7 +4,6 @@ import argparse
 import threading
 import time
 import os
-from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -12,6 +11,7 @@ from client import ServerClient
 from modules import MODULE_FUNCS
 from module_registry import build_agent_registry
 from task_context import build_module_context
+from geryon_core.constants import TASK_LEASE_SECONDS
 
 # Загружаем .env из папки server (на уровень выше)
 dotenv_path = Path(__file__).resolve().parent.parent / "server" / ".env"
@@ -110,26 +110,17 @@ def handle_task(client: ServerClient, task: dict):
 
 
 def _wait_for_v2_lease_expiry(envelope: dict) -> bool:
-    """Wait without heartbeats so an unacknowledged task can be requeued."""
-    raw_deadline = envelope.get("lease_expires_at")
-    if not isinstance(raw_deadline, str) or not raw_deadline.strip():
-        return False
+    """Wait a full lease interval after the last heartbeat has stopped.
 
-    normalized = raw_deadline.strip()
-    if normalized.endswith("Z"):
-        normalized = normalized[:-1] + "+00:00"
-    try:
-        deadline = datetime.fromisoformat(normalized)
-    except ValueError:
+    The TaskEnvelope deadline is only the initial lease deadline. Heartbeats
+    during module execution renew the server-side lease, but the current
+    heartbeat response does not return the renewed deadline. Waiting from the
+    stale envelope timestamp could therefore poll and renew the same task.
+    """
+    if not isinstance(envelope, dict) or not envelope.get("lease_expires_at"):
         return False
-    if deadline.tzinfo is None or deadline.utcoffset() is None:
-        return False
-
-    remaining = (deadline - datetime.now(deadline.tzinfo)).total_seconds()
-    # A small grace period ensures the server observes the lease as expired.
-    time.sleep(max(0.0, remaining) + 0.5)
+    time.sleep(TASK_LEASE_SECONDS + 0.5)
     return True
-
 
 def agent_loop(fallback_name: str = "agent"):
     # Теперь SERVER берется из конфига сверху
