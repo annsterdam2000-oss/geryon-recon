@@ -155,8 +155,10 @@ class ServerClient:
             headers=self.headers,
             timeout=10,
         )
+        if r.status_code == 401 and self.protocol_version == "2":
+            raise AgentRegistrationError("server rejected this agent credential; registering a fresh agent")
         if r.status_code in {401, 403}:
-            raise AgentAuthenticationError("Server rejected the agent API token")
+            raise AgentAuthenticationError("Server rejected the configured API token")
         r.raise_for_status()
         data = r.json()
         if data.get("ok") is False and data.get("error") == "unknown bot":
@@ -174,8 +176,10 @@ class ServerClient:
         )
         if response.status_code == 404:
             raise AgentRegistrationError("server no longer recognizes this agent ID")
-        if response.status_code in {401, 403}:
-            raise AgentAuthenticationError("Server rejected the agent API token")
+        if response.status_code == 401:
+            raise AgentRegistrationError("server rejected this agent credential; registering a fresh agent")
+        if response.status_code == 403:
+            raise AgentAuthenticationError("Server rejected the agent protocol")
         response.raise_for_status()
         return response.json().get("task")
 
@@ -217,8 +221,10 @@ class ServerClient:
                     headers=self.headers,
                     timeout=15,
                 )
-                if response.status_code in {401, 403}:
-                    raise AgentAuthenticationError("Server rejected the agent API token")
+                if response.status_code == 401:
+                    raise AgentRegistrationError("server rejected this agent credential; registering a fresh agent")
+                if response.status_code == 403:
+                    raise AgentAuthenticationError("Server rejected the agent protocol")
                 if response.status_code == 404:
                     try:
                         detail = response.json().get("detail")
