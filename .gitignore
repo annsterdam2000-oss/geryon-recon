@@ -27,3 +27,15 @@ Desktop.ini
 .env
 config.local.py
 secrets.py
+# Runtime / audit artifacts
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.bak
+*.tmp
+*-wal
+*-shm
+*.db-journal
+*.sqlite-wal
+*.sqlite-shm

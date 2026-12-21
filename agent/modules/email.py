@@ -19,7 +19,7 @@ def module_email(target: str | ModuleContext) -> dict:
     target = _target_value(target).strip().lower()
     result = {"target": target}
 
-    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", target):
+    if len(target) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", target):
         return {"error": "invalid email syntax"}
 
     local, domain = target.split("@", 1)
@@ -47,17 +47,21 @@ def module_email(target: str | ModuleContext) -> dict:
         r = requests.get(
             f"https://www.gravatar.com/avatar/{h}?d=404",
             timeout=8,
-            headers={"User-Agent": "Mozilla/5.0"},
+            headers={"User-Agent": "Geryon-Recon/2.0"},
+            stream=True,
+            allow_redirects=False,
         )
+        status_code = r.status_code
+        r.close()
 
-        if r.status_code == 200:
+        if status_code == 200:
             result["gravatar"] = True
-        elif r.status_code == 404:
+        elif status_code == 404:
             result["gravatar"] = False
         else:
             result["gravatar"] = None
-            result["gravatar_http"] = r.status_code
-            result["gravatar_error"] = f"unexpected HTTP {r.status_code}"
+            result["gravatar_http"] = status_code
+            result["gravatar_error"] = f"unexpected HTTP {status_code}"
 
     except requests.exceptions.Timeout:
         result["gravatar"] = None

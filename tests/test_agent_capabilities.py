@@ -1,14 +1,9 @@
 """Tests for backward-compatible agent registration metadata."""
 
-import sys
-from pathlib import Path
-
 import pytest
 from pydantic import ValidationError
 
-SERVER_DIR = Path(__file__).resolve().parents[1] / "server"
-sys.path.insert(0, str(SERVER_DIR))
-from models import RegisterReq  # noqa: E402
+from server.models import RegisterReq
 
 from geryon_core.contracts import AgentDescriptor
 from geryon_core.agents import supports_module

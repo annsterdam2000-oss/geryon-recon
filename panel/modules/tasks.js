@@ -179,12 +179,14 @@ function renderTasks(tasks) {
             taskCards[t.task_id] = card;
         }
 
-        card.className = "task " + t.status;
+        const allowedStatuses = new Set(["pending", "running", "done", "failed", "cancelled"]);
+        const safeStatus = allowedStatuses.has(t.status) ? t.status : "unknown";
+        card.className = "task " + safeStatus;
         card.querySelector(".type").textContent   = t.task_type;
         card.querySelector(".target").textContent = t.target;
 
         const statusEl = card.querySelector(".status");
-        statusEl.innerHTML = `<span class="sdot"></span>${TASK_STATUS_LABELS[t.status] || t.status}`;
+        statusEl.innerHTML = `<span class="sdot"></span>${escapeHtml(TASK_STATUS_LABELS[safeStatus] || safeStatus)}`;
         card.querySelector(".cancel").hidden = !["pending", "running"].includes(t.status);
         const hasRetryableChildren = (t.progress_failed || 0) + (t.progress_cancelled || 0) > 0;
         card.querySelector(".retry").hidden = !["failed", "cancelled"].includes(t.status) && !hasRetryableChildren;

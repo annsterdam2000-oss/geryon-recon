@@ -1,14 +1,20 @@
 """Task lifecycle API tests."""
 
 import asyncio
+
+import pytest
+from fastapi import HTTPException
 import os
 import sys
 from pathlib import Path
 
-os.environ.setdefault("GERYON_API_TOKEN", "protocol-test-token")
+os.environ.setdefault("GERYON_API_TOKEN", "protocol-test-token-0123456789abcdef")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 
 from routes import v2  # noqa: E402
+from routes import panel as panel_routes  # noqa: E402
+from geryon_core.contracts import ResultEnvelope, TargetRef  # noqa: E402
+from geryon_core.persistence import SQLiteResultStore  # noqa: E402
 from state import BOTS, TASKS  # noqa: E402
 
 
@@ -118,3 +124,89 @@ def test_composite_retry_requeues_only_failed_children(monkeypatch):
     assert TASKS["child-done"]["status"] == "done"
     assert TASKS["parent"]["status"] == "pending"
     assert TASKS["parent"]["events"][-1]["event"] == "task:retry_requested"
+
+
+
+def test_composite_retry_validates_all_attempt_limits_before_mutating_children(monkeypatch):
+    patch_side_effects(monkeypatch)
+    TASKS["parent"] = {
+        "task_id": "parent",
+        "task_type": "username",
+        "target": "sample",
+        "status": "done",
+        "subtasks": ["child-retryable", "child-maxed"],
+    }
+    TASKS["child-retryable"] = {
+        "task_id": "child-retryable",
+        "task_type": "http_check",
+        "target": "sample",
+        "status": "failed",
+        "attempt": 2,
+        "max_attempts": 3,
+        "parent_id": "parent",
+    }
+    TASKS["child-maxed"] = {
+        "task_id": "child-maxed",
+        "task_type": "http_check",
+        "target": "sample",
+        "status": "failed",
+        "attempt": 100,
+        "max_attempts": 100,
+        "parent_id": "parent",
+    }
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(v2.retry_task("parent"))
+
+    assert exc.value.status_code == 409
+    assert TASKS["child-retryable"]["status"] == "failed"
+    assert TASKS["child-retryable"]["attempt"] == 2
+    assert TASKS["child-maxed"]["status"] == "failed"
+    assert TASKS["parent"]["status"] == "done"
+
+
+
+def test_removing_composite_task_also_deletes_canonical_child_results(tmp_path, monkeypatch):
+    store = SQLiteResultStore(tmp_path / "panel-delete.sqlite3")
+    store.initialize()
+    result = ResultEnvelope(
+        task_id="child-task",
+        agent_id="agent-1",
+        module="domain",
+        status="success",
+        target=TargetRef(type="legacy", value="example.org"),
+        data={"records": [{"type": "A", "value": "93.184.216.34"}]},
+    )
+    store.save(result)
+
+    monkeypatch.setattr(panel_routes, "result_store", store)
+    deleted_tasks = []
+    monkeypatch.setattr(panel_routes.db, "delete_task", lambda task_id: deleted_tasks.append(task_id))
+    monkeypatch.setattr(panel_routes, "bots_snapshot", lambda: [])
+    monkeypatch.setattr(panel_routes, "tasks_snapshot", lambda: [])
+
+    async def no_broadcast(_message):
+        return None
+
+    monkeypatch.setattr(panel_routes, "broadcast", no_broadcast)
+    BOTS["agent-1"] = {"current_task": "child-task"}
+    TASKS["parent-task"] = {
+        "task_id": "parent-task",
+        "status": "running",
+        "subtasks": ["child-task"],
+    }
+    TASKS["child-task"] = {
+        "task_id": "child-task",
+        "parent_id": "parent-task",
+        "status": "running",
+        "bot_id": "agent-1",
+    }
+
+    response = asyncio.run(panel_routes.remove_task("parent-task"))
+
+    assert response == {"ok": True}
+    assert store.list_for_task("child-task") == []
+    assert deleted_tasks == ["child-task", "parent-task"]
+    assert "parent-task" not in TASKS
+    assert "child-task" not in TASKS
+    assert BOTS["agent-1"]["current_task"] is None

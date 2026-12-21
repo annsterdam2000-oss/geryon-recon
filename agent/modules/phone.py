@@ -28,6 +28,8 @@ NUMBER_TYPE_NAMES = {
 
 def module_phone(target: str) -> dict:
     target = target.strip()
+    if not target or len(target) > 64:
+        return {"error": "phone target must contain 1-64 characters"}
     result = {"target": target}
 
     # Парсим номер. Пытаемся угадать регион, если не указан +.

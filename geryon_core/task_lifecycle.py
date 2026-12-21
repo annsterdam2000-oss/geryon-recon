@@ -66,6 +66,8 @@ def prepare_task_retry(task: dict[str, Any], *, actor: str = "operator",
     if task.get("status") not in {"failed", "cancelled"}:
         raise TaskTransitionError("only failed or cancelled tasks can be retried")
     attempt = int(task.get("attempt", 1))
+    if attempt >= 100:
+        raise TaskTransitionError("task attempt counter has reached its maximum")
     task["max_attempts"] = max_attempts
     task["attempt"] = min(attempt + 1, max_attempts)
     task["error"] = ""

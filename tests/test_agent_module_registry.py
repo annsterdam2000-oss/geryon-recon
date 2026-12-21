@@ -2,19 +2,33 @@ import importlib
 import sys
 from pathlib import Path
 
+import pytest
+
 
 AGENT_DIR = Path(__file__).resolve().parents[1] / "agent"
+_AGENT_MODULE_NAMES = ("module_registry", "modules")
 
 
-def test_agent_registry_adapts_existing_modules_to_versioned_manifests():
-    sys.path.insert(0, str(AGENT_DIR))
+@pytest.fixture
+def registry_module(monkeypatch):
+    previous = {
+        name: module
+        for name, module in sys.modules.items()
+        if name in _AGENT_MODULE_NAMES or name.startswith("modules.")
+    }
+    monkeypatch.syspath_prepend(str(AGENT_DIR))
+    module = importlib.import_module("module_registry")
     try:
-        registry_module = importlib.import_module("module_registry")
-        registry = registry_module.build_agent_registry()
+        yield module
     finally:
-        sys.path.remove(str(AGENT_DIR))
-        sys.modules.pop("module_registry", None)
+        for name in tuple(sys.modules):
+            if name in _AGENT_MODULE_NAMES or name.startswith("modules."):
+                sys.modules.pop(name, None)
+        sys.modules.update(previous)
 
+
+def test_agent_registry_adapts_existing_modules_to_versioned_manifests(registry_module):
+    registry = registry_module.build_agent_registry()
     manifests = {item.name: item for item in registry.list()}
 
     assert {"domain", "ssh_check", "domain_admin_scan", "http_check"} <= set(manifests)
@@ -23,23 +37,16 @@ def test_agent_registry_adapts_existing_modules_to_versioned_manifests():
     assert manifests["ssh_check"].safety_profile == "public-data-read-only"
 
 
-def test_http_adapter_keeps_canonical_target_when_parameter_is_empty(monkeypatch):
+def test_http_adapter_keeps_canonical_target_when_parameter_is_empty(monkeypatch, registry_module):
     from geryon_core import ModuleContext, TargetRef
 
-    sys.path.insert(0, str(AGENT_DIR))
-    try:
-        registry_module = importlib.import_module("module_registry")
-        captured = {}
-        monkeypatch.setitem(
-            registry_module.MODULE_FUNCS,
-            "http_check",
-            lambda task: captured.update(task) or {"ok": True},
-        )
-        registry = registry_module.build_agent_registry()
-    finally:
-        sys.path.remove(str(AGENT_DIR))
-        sys.modules.pop("module_registry", None)
-
+    captured = {}
+    monkeypatch.setitem(
+        registry_module.MODULE_FUNCS,
+        "http_check",
+        lambda task: captured.update(task) or {"ok": True},
+    )
+    registry = registry_module.build_agent_registry()
     result = registry.execute(
         "http_check",
         ModuleContext(

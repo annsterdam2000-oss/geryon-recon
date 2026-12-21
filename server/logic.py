@@ -2,13 +2,15 @@
 import time
 import uuid
 import asyncio
+import re
+from urllib.parse import quote
 from typing import Optional
 
 from config import BOT_TIMEOUT, TASK_TIMEOUT, SUBTASK_TIMEOUT, TASK_MAX_RETRIES
 from state import BOTS, TASKS, broadcast, bots_snapshot, tasks_snapshot
 from sites import COMPOSITE_MODULES
 import db
-from geryon_core.task_lifecycle import record_task_event
+from geryon_core.task_lifecycle import record_task_event, transition_task
 
 
 def _new_task(
@@ -56,6 +58,15 @@ def create_composite_task(task_type: str, target: str) -> str:
     sites = COMPOSITE_MODULES.get(task_type)
     if sites is None:
         raise ValueError(f"unknown composite task type: {task_type}")
+    if task_type == "username":
+        if (
+            not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?", target)
+            or ".." in target
+        ):
+            raise ValueError("username must be 1-64 ASCII letters, digits, dots, underscores or hyphens; no leading/trailing punctuation")
+        url_target = quote(target, safe="")
+    else:
+        url_target = quote(target, safe="")
 
     parent = _new_task(task_type, target)
     parent["subtasks"] = []
@@ -68,7 +79,7 @@ def create_composite_task(task_type: str, target: str) -> str:
             target,
             parent_id=parent["task_id"],
             site=site,
-            url=url_tpl.format(u=target),
+            url=url_tpl.format(u=url_target),
             found_codes=found,
             not_found_codes=notfound,
         )
@@ -106,44 +117,59 @@ def recompute_parents():
             
         # 2. Если задача только что завершилась, собираем результаты
         if new_status == "done" and t.get("status") != "done":
-            found_count = 0
+            counts = {
+                "found": 0,
+                "not_found": 0,
+                "unknown": 0,
+                "error": 0,
+                "cancelled": 0,
+            }
             results_list = []
-            
-            # Проходимся по каждой выполненной подзадаче
-            for s in subs:
-                site_name = s.get("site", "?")
-                sub_status = s.get("status", "?")
-                
-                # Проверяем, нашли ли мы ник на сайте. 
-                # (Агент должен присылать в result флаг "found", либо мы считаем "done" успехом)
-                is_found = False
-                if sub_status == "done":
-                    # Если агент присылает result с полем found, используем его.
-                    # Если нет — считаем, что раз статус done, то ник найден.
-                    res = s.get("result", {})
-                    if isinstance(res, dict):
-                        # http_check сообщает результат через status: found/not_found.
-                        # Старые результаты с булевым found тоже остаются совместимыми.
-                        if res.get("status") in ("found", "not_found"):
-                            is_found = res["status"] == "found"
-                        else:
-                            is_found = res.get("found") is True
-                        
-                if is_found:
-                    found_count += 1
-                    
+
+            for subtask in subs:
+                site_name = subtask.get("site", "?")
+                sub_status = subtask.get("status", "?")
+                module_result = subtask.get("result", {})
+                if not isinstance(module_result, dict):
+                    module_result = {}
+
+                if sub_status == "failed":
+                    result_status = "error"
+                elif sub_status == "cancelled":
+                    result_status = "cancelled"
+                elif sub_status == "done":
+                    reported = module_result.get("status")
+                    if reported in {"found", "not_found", "unknown"}:
+                        result_status = reported
+                    elif module_result.get("found") is True:
+                        result_status = "found"
+                    elif module_result.get("found") is False:
+                        result_status = "not_found"
+                    else:
+                        # A completed HTTP request with an unclassified status
+                        # is not evidence that the account is absent.
+                        result_status = "unknown"
+                else:
+                    result_status = "unknown"
+
+                counts[result_status] += 1
                 results_list.append({
                     "site": site_name,
-                    "status": "found" if is_found else "not_found",
-                    "error": s.get("error") if sub_status == "failed" else None
+                    "status": result_status,
+                    "error": (
+                        subtask.get("error") or module_result.get("error")
+                        if result_status == "error" else None
+                    ),
                 })
-            
-            # Складываем всё в родителя. 
-            # Структура полностью совпадает с тем, что ждет твой panel.js
+
             t["result"] = {
-                "found_count": found_count,
+                "found_count": counts["found"],
+                "not_found_count": counts["not_found"],
+                "unknown_count": counts["unknown"],
+                "error_count": counts["error"],
+                "cancelled_count": counts["cancelled"],
                 "total": len(subs),
-                "results": results_list
+                "results": results_list,
             }
             
         # 3. Сохраняем в БД, если статус изменился или мы только что собрали результат
@@ -181,12 +207,10 @@ def cleanup():
                     attempt = int(task.get("attempt", 1))
                     maximum = int(task.get("max_attempts", 3))
                     if attempt >= maximum:
-                        from geryon_core.task_lifecycle import transition_task
                         transition_task(task, "failed", actor="scheduler", event="task:lease_expired", details={"attempt": attempt})
                         task["error"] = "agent lease expired; maximum attempts reached"
                         task["finished_at"] = now
                     else:
-                        from geryon_core.task_lifecycle import transition_task
                         transition_task(task, "pending", actor="scheduler", event="task:lease_expired", details={"attempt": attempt})
                         task["bot_id"] = None
                         task["started_at"] = None
@@ -195,9 +219,17 @@ def cleanup():
                     task["lease_issued_at"] = None
                     db.save_task(task)
             else:
-                task["status"] = "pending"
+                transition_task(
+                    task,
+                    "pending",
+                    actor="system",
+                    event="task:agent_timeout",
+                    details={"agent_id": bot_id},
+                )
                 task["bot_id"] = None
                 task["started_at"] = None
+                task["lease_issued_at"] = None
+                task["lease_expires_at"] = None
                 db.save_task(task)
         del BOTS[bot_id]
         db.delete_bot(bot_id)

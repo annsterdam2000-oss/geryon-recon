@@ -1,18 +1,10 @@
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
-import sys
-
 import pytest
 
 from geryon_core import ModuleContext, ModuleManifest, ModuleRegistry
 
 
-AGENT_DIR = Path(__file__).resolve().parents[1] / "agent"
-sys.path.insert(0, str(AGENT_DIR))
-try:
-    from task_context import build_module_context
-finally:
-    sys.path.remove(str(AGENT_DIR))
+from agent.task_context import build_module_context
 
 
 def _envelope(**overrides):

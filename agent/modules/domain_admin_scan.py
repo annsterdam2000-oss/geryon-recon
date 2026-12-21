@@ -8,6 +8,7 @@ validated public IPs while preserving the hostname for HTTP Host and TLS SNI.
 """
 import http.client
 import ipaddress
+import json
 import socket
 import ssl
 import time
@@ -42,11 +43,25 @@ def _discover_subdomains(root: str) -> list:
             "https://crt.sh/",
             params={"q": f"%.{root}", "output": "json"},
             timeout=10,
-            headers={"User-Agent": "Geryon-Recon/1.0"},
+            headers={"User-Agent": "Geryon-Recon/2.0"},
+            allow_redirects=False,
+            stream=True,
         )
         response.raise_for_status()
+        chunks = []
+        size = 0
+        for chunk in response.iter_content(chunk_size=65536):
+            if not chunk:
+                continue
+            size += len(chunk)
+            if size > 5 * 1024 * 1024:
+                return []
+            chunks.append(chunk)
+        payload = json.loads(b"".join(chunks))
+        if not isinstance(payload, list):
+            return []
         names = set()
-        for item in response.json():
+        for item in payload:
             for candidate in item.get("name_value", "").splitlines():
                 candidate = candidate.strip().lower().lstrip("*.")
                 if not candidate:
@@ -60,6 +75,9 @@ def _discover_subdomains(root: str) -> list:
         return sorted(names)[:MAX_HOSTS]
     except Exception:
         return []
+    finally:
+        if "response" in locals():
+            response.close()
 
 
 def _check_port(addresses: tuple, port: int):

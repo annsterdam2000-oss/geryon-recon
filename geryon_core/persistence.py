@@ -95,7 +95,7 @@ class SQLiteResultStore:
         Reusing an existing result_id with different serialized content raises
         ResultConflictError instead of silently discarding the new payload.
         """
-        payload = json.dumps(result.model_dump(mode="json"), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        payload = json.dumps(result.model_dump(mode="json"), ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
         values = (
             str(result.result_id), result.task_id, result.agent_id, result.module,
             result.status, result.target.type, result.target.value,
@@ -251,3 +251,86 @@ class SQLiteResultStore:
                 "SELECT COUNT(*) AS total FROM results" + where, parameters
             ).fetchone()
         return int(row["total"])
+
+    def size_results(
+        self,
+        *,
+        task_ids: list[str] | None = None,
+        task_id: str | None = None,
+        module: str | None = None,
+        status: str | None = None,
+        target: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> int:
+        """Return serialized payload bytes without loading result bodies.
+
+        When limit is supplied, measure only the same ordered page that
+        list_results/list_for_tasks would return.
+        """
+        if task_ids is not None:
+            if not task_ids:
+                return 0
+            unique_ids = list(dict.fromkeys(task_ids))
+            clauses = [f"task_id IN ({','.join('?' for _ in unique_ids)})"]
+            parameters: list[object] = list(unique_ids)
+        else:
+            clauses = []
+            parameters = []
+            if task_id is not None:
+                clauses.append("task_id = ?")
+                parameters.append(task_id)
+
+        for column, value in (("module", module), ("status", status), ("target_value", target)):
+            if value is not None:
+                clauses.append(f"{column} = ?")
+                parameters.append(value)
+
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        if limit is not None:
+            if not 1 <= limit <= 500 or offset < 0:
+                raise ValueError("invalid result page bounds")
+            query = (
+                "SELECT COALESCE(SUM(payload_bytes), 0) AS total_bytes FROM ("
+                "SELECT LENGTH(CAST(payload_json AS BLOB)) AS payload_bytes FROM results"
+                + where
+                + " ORDER BY created_at DESC, result_id LIMIT ? OFFSET ?)"
+            )
+            parameters.extend((limit, offset))
+        else:
+            query = "SELECT COALESCE(SUM(LENGTH(CAST(payload_json AS BLOB))), 0) AS total_bytes FROM results" + where
+
+        with self._connection() as connection:
+            row = connection.execute(query, parameters).fetchone()
+        return int(row["total_bytes"])
+
+    def delete_for_tasks(self, task_ids: list[str]) -> int:
+        """Delete canonical results for one or more removed tasks."""
+        if not task_ids:
+            return 0
+        unique_ids = list(dict.fromkeys(task_ids))
+        placeholders = ",".join("?" for _ in unique_ids)
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                f"DELETE FROM results WHERE task_id IN ({placeholders})",
+                unique_ids,
+            )
+            deleted = cursor.rowcount
+            connection.commit()
+        return int(deleted)
+
+    def delete_for_task(self, task_id: str) -> int:
+        """Delete canonical results for a single task."""
+        return self.delete_for_tasks([task_id])
+
+    def delete_orphaned_results(self) -> int:
+        """Remove result rows whose owning task no longer exists."""
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                "DELETE FROM results WHERE task_id NOT IN (SELECT task_id FROM tasks)"
+            )
+            deleted = cursor.rowcount
+            connection.commit()
+        return int(deleted)

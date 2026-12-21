@@ -1,5 +1,5 @@
 // panel/modules/renders/exif.js
-import { field, escapeHtml } from "../utils.js";
+import { field, fieldHtml, escapeHtml } from "../utils.js";
 
 export function renderExifResult(r) {
     const parts = [];
@@ -38,12 +38,21 @@ export function renderExifResult(r) {
     // GPS
     if (r.has_gps && r.gps) {
         const g = r.gps;
-        const mapLink = `<a href="https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lon}#map=17/${g.lat}/${g.lon}" target="_blank" rel="noopener">${g.lat}, ${g.lon}</a>`;
+        const lat = Number(g.lat);
+        const lon = Number(g.lon);
+        const validCoords = Number.isFinite(lat) && Number.isFinite(lon)
+            && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+        const mapUrl = validCoords
+            ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`
+            : null;
+        const mapLink = mapUrl
+            ? `<a href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(`${lat}, ${lon}`)}</a>`
+            : escapeHtml("Некорректные координаты");
         parts.push(`
             <details open>
                 <summary>📍 GPS</summary>
                 <table class="kv">
-                    ${field("Координаты", mapLink)}
+                    ${fieldHtml("Координаты", mapLink)}
                     ${field("Высота", g.altitude)}
                     ${field("Timestamp", g.timestamp)}
                 </table>

@@ -1,14 +1,27 @@
 # server/db.py
-import sqlite3
 import json
+import os
+import sqlite3
+from contextlib import contextmanager
 from typing import List, Optional
+
 from config import DB_PATH
 
 
+@contextmanager
 def get_conn():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+    """Open a bounded-wait SQLite connection and always close it."""
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    try:
+        conn.execute("PRAGMA busy_timeout = 30000")
+        conn.row_factory = sqlite3.Row
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db():
@@ -25,7 +38,12 @@ def init_db():
                 data TEXT
             )
         """)
-        conn.commit()
+    # Task and result rows can contain emails, phone numbers, coordinates and
+    # EXIF metadata. Restrict the database file to the server account on POSIX.
+    try:
+        os.chmod(DB_PATH, 0o600)
+    except OSError:
+        pass
 
 
 # ---------- BOTS ----------
@@ -36,16 +54,14 @@ def save_bot(bot: dict):
             "INSERT OR REPLACE INTO bots (bot_id, data) VALUES (?, ?)",
             (bot["bot_id"], json.dumps(bot))
         )
-        conn.commit()
 
 
 def delete_bot(bot_id: str):
     try:
         with get_conn() as conn:
             conn.execute("DELETE FROM bots WHERE bot_id = ?", (bot_id,))
-            conn.commit()
-    except Exception as e:
-        print(f"[!] Failed to delete bot {bot_id} from DB: {e}")
+    except Exception as exc:
+        print(f"[!] Failed to delete bot {bot_id} from DB: {exc}")
 
 
 def load_all_bots() -> List[dict]:
@@ -59,12 +75,12 @@ def load_all_bots() -> List[dict]:
 
 
 def max_meepo_num() -> int:
-    m = 0
-    for b in load_all_bots():
-        n = b.get("meepo_num") or 0
-        if n > m:
-            m = n
-    return m
+    maximum = 0
+    for bot in load_all_bots():
+        number = bot.get("meepo_num") or 0
+        if number > maximum:
+            maximum = number
+    return maximum
 
 
 # ---------- TASKS ----------
@@ -75,14 +91,12 @@ def save_task(task: dict):
             "INSERT OR REPLACE INTO tasks (task_id, data) VALUES (?, ?)",
             (task["task_id"], json.dumps(task))
         )
-        conn.commit()
 
 
 def delete_task(task_id: str):
     """Удаляет задачу из постоянного хранилища."""
     with get_conn() as conn:
         conn.execute("DELETE FROM tasks WHERE task_id = ?", (task_id,))
-        conn.commit()
 
 
 def load_all_tasks() -> List[dict]:

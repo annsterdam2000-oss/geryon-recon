@@ -27,3 +27,23 @@ export function simpleHash(str) {
     }
     return h;
 }
+
+export function safeHttpUrl(value) {
+    try {
+        const url = new URL(String(value));
+        if (!["http:", "https:"].includes(url.protocol)) return null;
+        if (url.username || url.password) return null;
+        return url.href;
+    } catch {
+        return null;
+    }
+}
+
+export function safeHttpsUrl(value) {
+    const url = safeHttpUrl(value);
+    return url && url.startsWith("https://") ? url : null;
+}
+
+export function fieldHtml(name, safeMarkup, cls = "") {
+    return `<tr class="${escapeHtml(cls)}"><td class="k">${escapeHtml(name)}</td><td class="v">${safeMarkup}</td></tr>`;
+}

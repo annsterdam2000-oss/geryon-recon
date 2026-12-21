@@ -1,18 +1,19 @@
 // panel/modules/renders/username.js
-import { escapeHtml } from "../utils.js";
+import { escapeHtml, safeHttpUrl } from "../utils.js";
 
 export function renderUsernameResult(r, subtasksFull) {
     const parts = [];
     const target = r.target || "";
-    const found = r.found_count ?? 0;
-    const unknown = r.unknown_count ?? 0;
-    const total = r.total ?? (r.results || []).length;
+    const found = Number(r.found_count) || 0;
+    const unknown = Number(r.unknown_count) || 0;
+    const errors = Number(r.error_count) || 0;
+    const total = Number(r.total) || (r.results || []).length;
 
     parts.push(`
         <div class="username-summary">
             <b>${escapeHtml(target)}</b> —
             найдено на <span class="good-text">${found}</span> из ${total},
-            неизвестно: <span class="warn-text">${unknown}</span>
+            неизвестно: <span class="warn-text">${unknown}</span>, ошибок: <span class="warn-text">${errors}</span>
         </div>
     `);
 
@@ -31,7 +32,8 @@ export function renderUsernameResult(r, subtasksFull) {
                 site: s.site,
                 url: res.url || "",
                 status: s.status === "done" ? (res.status || "unknown")
-                       : s.status === "failed" ? "unknown"
+                       : s.status === "failed" ? "error"
+                       : s.status === "cancelled" ? "cancelled"
                        : s.status,
                 http_code: res.http_code,
                 error: s.error || res.error,
@@ -49,15 +51,18 @@ export function renderUsernameResult(r, subtasksFull) {
                    : item.status === "not_found" ? "❌"
                    : item.status === "pending" ? "⏳"
                    : item.status === "running" ? "🔄"
+                   : item.status === "cancelled" ? "⏹"
+                   : item.status === "error" ? "❗"
                    : "⚠";
-        const link = item.url
-            ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${escapeHtml(item.url)}</a>`
-            : "";
+        const safeUrl = safeHttpUrl(item.url);
+        const link = safeUrl
+            ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(safeUrl)}</a>`
+            : escapeHtml(item.url || "");
         const err = item.error ? `<span class="warn-text">(${escapeHtml(item.error)})</span>` : "";
         return `
-            <tr class="us-row ${cls}" data-status="${item.status}">
+            <tr class="us-row ${cls}" data-status="${escapeHtml(item.status)}">
                 <td class="us-site">${icon} ${escapeHtml(item.site || "")}</td>
-                <td class="us-status">${item.status}${item.http_code ? ` <code>${item.http_code}</code>` : ""} ${err}</td>
+                <td class="us-status">${escapeHtml(item.status)}${item.http_code ? ` <code>${escapeHtml(String(item.http_code))}</code>` : ""} ${err}</td>
                 <td class="us-url">${link}</td>
             </tr>
         `;
@@ -88,7 +93,7 @@ export function attachUsernameFilters(root) {
             const status = row.dataset.status;
             let visible = true;
             if (onlyFound?.checked && status !== "found") visible = false;
-            if (hideUnknown?.checked && status === "unknown") visible = false;
+            if (hideUnknown?.checked && ["unknown", "error"].includes(status)) visible = false;
             if (dfOnlyAlive?.checked && status !== "found") visible = false;
             row.style.display = visible ? "" : "none";
         });

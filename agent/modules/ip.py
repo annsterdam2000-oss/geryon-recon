@@ -3,6 +3,8 @@
 
 import dns.resolver
 import dns.reversename
+import ipaddress
+import json
 import requests
 
 from geryon_core import ModuleContext
@@ -18,11 +20,18 @@ def _target_value(target: str | ModuleContext) -> str:
 
 def module_ip(target: str | ModuleContext) -> dict:
     target = _target_value(target)
+    try:
+        address = ipaddress.ip_address(target)
+    except ValueError:
+        return {"target": target, "error": "target must be an IP address"}
+    if not address.is_global:
+        return {"target": target, "error": "target must be a public IP address"}
+    target = str(address)
     result = {"target": target}
 
     # --- 1. Гео/провайдер через ip-api.com ---
     try:
-        r = requests.get(
+        response = requests.get(
             f"http://ip-api.com/json/{target}",
             params={
                 "fields": "status,message,country,countryCode,region,regionName,"
@@ -30,15 +39,31 @@ def module_ip(target: str | ModuleContext) -> dict:
                           "mobile,proxy,hosting,query"
             },
             timeout=10,
+            stream=True,
+            allow_redirects=False,
         )
 
-        if r.status_code == 429:
+        if response.status_code == 429:
+            response.close()
             result["geo_error"] = "ip-api rate limit (429)"
-        elif r.status_code != 200:
-            result["geo_error"] = f"ip-api HTTP {r.status_code}"
+        elif response.status_code != 200:
+            status_code = response.status_code
+            response.close()
+            result["geo_error"] = f"ip-api HTTP {status_code}"
         else:
             try:
-                data = r.json()
+                chunks = []
+                size = 0
+                for chunk in response.iter_content(chunk_size=16384):
+                    if not chunk:
+                        continue
+                    size += len(chunk)
+                    if size > 256 * 1024:
+                        raise ValueError("ip-api response exceeds 256 KiB")
+                    chunks.append(chunk)
+                data = json.loads(b"".join(chunks).decode("utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError("invalid response shape")
                 if data.get("status") == "success":
                     result["geo"] = {
                         "country": data.get("country"),
@@ -61,13 +86,17 @@ def module_ip(target: str | ModuleContext) -> dict:
                     }
                 else:
                     result["geo_error"] = data.get("message", "unknown error")
-            except ValueError:
-                result["geo_error"] = "invalid JSON from ip-api"
+            except (ValueError, UnicodeDecodeError) as exc:
+                result["geo_error"] = (
+                    str(exc) if "exceeds" in str(exc) else "invalid JSON from ip-api"
+                )
+            finally:
+                response.close()
 
     except requests.exceptions.Timeout:
         result["geo_error"] = "ip-api timeout"
-    except Exception as e:
-        result["geo_error"] = str(e)
+    except Exception as exc:
+        result["geo_error"] = f"ip-api request failed: {type(exc).__name__}"
 
     # --- 2. Reverse DNS (PTR) ---
     try:

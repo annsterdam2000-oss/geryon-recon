@@ -1,52 +1,33 @@
 # agent/modules/email_reg.py
-"""
-Модуль проверки регистраций email через holehe (вызов .exe напрямую).
-"""
-import os
+"""Check public email-registration signals through the Holehe CLI."""
 import re
+import shutil
 import subprocess
+import sysconfig
 import time
+from pathlib import Path
 
 
-# Мусорные "сайты", которые regex ловит ошибочно — игнорируем
-IGNORE_SITES = {
-    "Email",       # из строки "[+] Email used"
-    "Rate",        # на всякий случай
-    "Mail",
-    "Email used",
-}
+IGNORE_SITES = {"Email", "Rate", "Mail", "Email used"}
 
 
 def _find_holehe():
-    """Ищет holehe.exe в стандартных местах Windows."""
-    candidates = [
-        os.path.join(os.environ.get("APPDATA", ""),
-                     "Python", "Python314", "Scripts", "holehe.exe"),
-        os.path.join(os.environ.get("APPDATA", ""),
-                     "Python", "Python313", "Scripts", "holehe.exe"),
-        os.path.join(os.environ.get("APPDATA", ""),
-                     "Python", "Python312", "Scripts", "holehe.exe"),
-        os.path.join(os.environ.get("APPDATA", ""),
-                     "Python", "Python311", "Scripts", "holehe.exe"),
-        os.path.join(os.environ.get("LOCALAPPDATA", ""),
-                     "Programs", "Python", "Python314", "Scripts", "holehe.exe"),
-        os.path.join(os.environ.get("LOCALAPPDATA", ""),
-                     "Programs", "Python", "Python313", "Scripts", "holehe.exe"),
-        os.path.join(os.environ.get("LOCALAPPDATA", ""),
-                     "Programs", "Python", "Python312", "Scripts", "holehe.exe"),
-        os.path.join(os.environ.get("LOCALAPPDATA", ""),
-                     "Programs", "Python", "Python311", "Scripts", "holehe.exe"),
-    ]
-    for c in candidates:
-        if c and os.path.isfile(c):
-            return c
+    """Find the installed Holehe console script on Windows, Linux or macOS."""
+    executable = shutil.which("holehe")
+    if executable:
+        return executable
+
+    scripts_dir = Path(sysconfig.get_path("scripts"))
+    for name in ("holehe", "holehe.exe"):
+        candidate = scripts_dir / name
+        if candidate.is_file():
+            return str(candidate)
     return None
 
 
 def module_email_reg(target: str) -> dict:
-    target = target.strip().lower()
-
-    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", target):
+    target = target.strip()
+    if len(target) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", target):
         return {"error": "invalid email syntax"}
 
     result = {
@@ -59,11 +40,9 @@ def module_email_reg(target: str) -> dict:
 
     holehe = _find_holehe()
     if not holehe:
-        return {"error": "holehe.exe not found"}
+        return {"error": "holehe executable not found; install the project dependencies"}
 
-    result["_holehe_path"] = holehe
-    t0 = time.time()
-
+    started = time.time()
     try:
         proc = subprocess.run(
             [holehe, target, "--only-used"],
@@ -72,54 +51,43 @@ def module_email_reg(target: str) -> dict:
             timeout=300,
             encoding="utf-8",
             errors="replace",
+            check=False,
         )
     except subprocess.TimeoutExpired:
         return {"error": "holehe timed out (300s)"}
-    except Exception as e:
-        return {"error": f"holehe call failed: {e}"}
+    except Exception as exc:
+        return {"error": f"holehe call failed: {type(exc).__name__}"}
 
-    out = (proc.stdout or "") + "\n" + (proc.stderr or "")
-
-    # Реальный формат holehe: "[+] office365.com"
+    output = (proc.stdout or "") + "\n" + (proc.stderr or "")
     line_re = re.compile(r"^\s*\[([+\-x])\]\s+([a-zA-Z0-9._\-]+)", re.MULTILINE)
 
-    def _add(lst, site):
-        if site in IGNORE_SITES:
+    def add_unique(key: str, site: str) -> None:
+        if site in IGNORE_SITES or "." not in site:
             return
-        # дополнительная защита: у реальных сайтов должно быть "."
-        # (office365.com, twitter.com), иначе это мусор
-        if "." not in site:
-            return
-        if site not in lst:
-            lst.append(site)
+        if site not in result[key]:
+            result[key].append(site)
 
-    for match in line_re.finditer(out):
-        marker = match.group(1)
-        site = match.group(2).strip()
+    for match in line_re.finditer(output):
+        marker, site = match.group(1), match.group(2).strip()
         if marker == "+":
-            _add(result["registered"], site)
+            add_unique("registered", site)
         elif marker == "-":
-            _add(result["not_registered"], site)
+            add_unique("not_registered", site)
         elif marker == "x":
-            _add(result["rate_limited"], site)
+            add_unique("rate_limited", site)
 
-    m = re.search(r"(\d+)\s+websites?\s+checked", out)
-    if m:
-        result["total_checked"] = int(m.group(1))
-    else:
-        result["total_checked"] = (
-            len(result["registered"])
-            + len(result["not_registered"])
-            + len(result["rate_limited"])
-        )
-
+    checked = re.search(r"(\d+)\s+websites?\s+checked", output, re.IGNORECASE)
+    result["total_checked"] = int(checked.group(1)) if checked else sum(
+        len(result[key]) for key in ("registered", "not_registered", "rate_limited")
+    )
     result["registered_count"] = len(result["registered"])
-    result["_timings"] = {"holehe": round(time.time() - t0, 2)}
+    result["_timings"] = {"holehe": round(time.time() - started, 2)}
 
-    for k in ("registered", "not_registered", "unknown", "rate_limited"):
-        result[k].sort()
+    for key in ("registered", "not_registered", "unknown", "rate_limited"):
+        result[key].sort()
 
     if result["registered_count"] == 0 and result["total_checked"] == 0:
-        result["_raw_output"] = out[:3000]
-
+        result["_raw_output"] = output[:3000]
+    if proc.returncode:
+        result["process_exit_code"] = proc.returncode
     return result

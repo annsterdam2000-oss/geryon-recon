@@ -86,6 +86,7 @@ def test_legacy_task_delivery_path_is_unchanged(agent_entrypoint, monkeypatch):
 
         def send_result(self, task_id, status, result, error):
             self.sent.append((task_id, status, result, error))
+            return True
 
     client = LegacyClient()
     monkeypatch.setitem(
@@ -143,12 +144,14 @@ def test_agent_retries_after_unacknowledged_result_without_renewing_lease(
     monkeypatch.setattr(agent_entrypoint, "handle_task", lambda *_args: False)
 
     sleep_calls = 0
+    sleep_values = []
 
-    def fake_sleep(_seconds):
+    def fake_sleep(seconds):
         nonlocal sleep_calls
         sleep_calls += 1
-        # First sleep is the short lease-expiry grace period; second is the
-        # normal idle loop sleep, where we stop the otherwise infinite loop.
+        sleep_values.append(seconds)
+        # The first sleep must cover a full renewed lease, even though the
+        # TaskEnvelope's original deadline is already in the past.
         if sleep_calls == 2:
             raise StopLoop
 
@@ -159,3 +162,108 @@ def test_agent_retries_after_unacknowledged_result_without_renewing_lease(
 
     assert client.next_calls == 2
     assert client.heartbeat_calls == 2
+    assert sleep_values[0] == agent_entrypoint.TASK_LEASE_SECONDS + 0.5
+
+
+def test_legacy_task_delivery_failure_is_reported(agent_entrypoint, monkeypatch):
+    class LegacyClient:
+        def send_result(self, *_args):
+            return False
+
+    monkeypatch.setitem(
+        agent_entrypoint.MODULE_FUNCS,
+        "test_legacy_failure",
+        lambda _target: {"value": "ok"},
+    )
+    task = {
+        "task_id": "legacy-unacked",
+        "task_type": "test_legacy_failure",
+        "target": "example.org",
+    }
+
+    assert agent_entrypoint.handle_task(LegacyClient(), task) is False
+
+
+def test_legacy_agent_stops_after_unacknowledged_result(agent_entrypoint, monkeypatch):
+    class FakeClient:
+        protocol_version = "1"
+
+        def __init__(self, *_args):
+            self.heartbeat_calls = 0
+
+        def register(self):
+            return "agent-legacy"
+
+        def heartbeat(self):
+            self.heartbeat_calls += 1
+            return {"task": {"task_id": "legacy-unacked"}}
+
+    client = FakeClient()
+    monkeypatch.setattr(agent_entrypoint, "ServerClient", lambda *_args: client)
+    monkeypatch.setattr(agent_entrypoint, "handle_task", lambda *_args: False)
+
+    agent_entrypoint.agent_loop()
+
+    assert client.heartbeat_calls == 1
+
+
+def test_agent_reregisters_when_server_forgets_agent(agent_entrypoint, monkeypatch):
+    class StopLoop(Exception):
+        pass
+
+    class FakeClient:
+        protocol_version = "1"
+
+        def __init__(self, *_args):
+            self.register_calls = 0
+            self.heartbeat_calls = 0
+
+        def register(self):
+            self.register_calls += 1
+            return "agent-new"
+
+        def heartbeat(self):
+            self.heartbeat_calls += 1
+            if self.heartbeat_calls == 1:
+                raise agent_entrypoint.AgentRegistrationError("unknown bot")
+            return {"task": None}
+
+    client = FakeClient()
+    monkeypatch.setattr(agent_entrypoint, "ServerClient", lambda *_args: client)
+    sleep_calls = 0
+
+    def fake_sleep(_seconds):
+        nonlocal sleep_calls
+        sleep_calls += 1
+        if sleep_calls == 2:
+            raise StopLoop
+
+    monkeypatch.setattr(agent_entrypoint.time, "sleep", fake_sleep)
+
+    with pytest.raises(StopLoop):
+        agent_entrypoint.agent_loop()
+
+    assert client.register_calls == 2
+    assert client.heartbeat_calls == 2
+
+
+def test_agent_stops_when_server_rejects_api_token(agent_entrypoint, monkeypatch):
+    class FakeClient:
+        protocol_version = "1"
+
+        def __init__(self, *_args):
+            self.register_calls = 0
+
+        def register(self):
+            self.register_calls += 1
+            return "agent-1"
+
+        def heartbeat(self):
+            raise agent_entrypoint.AgentAuthenticationError("unauthorized")
+
+    client = FakeClient()
+    monkeypatch.setattr(agent_entrypoint, "ServerClient", lambda *_args: client)
+
+    agent_entrypoint.agent_loop()
+
+    assert client.register_calls == 1
