@@ -5,7 +5,6 @@ import socket
 import ssl
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
 from urllib.parse import urlencode
 
 import dns.resolver
@@ -133,7 +132,7 @@ def module_domain(target: str) -> dict:
         response = request_public_http(
             f"http://{target}",
             timeout=10,
-            max_bytes=MAX_HTTP_RESPONSE_BYTES,
+            max_bytes=0,
         )
         if response.status_code >= 400:
             result["http"] = {"status": response.status_code, "error": f"HTTP {response.status_code}"}
