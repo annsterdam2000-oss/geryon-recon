@@ -5,6 +5,7 @@ import socket
 import time
 import os
 import uuid
+import getpass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -61,7 +62,12 @@ class ServerClient:
         return {
             "hostname": socket.gethostname(),
             "os": f"{platform.system()} {platform.release()}",
-            "user": platform.node(),
+            "user": (
+                getpass.getuser()
+                if os.getenv("GERYON_AGENT_SHARE_USERNAME", "false").strip().lower()
+                in {"1", "true", "yes", "on"}
+                else ""
+            ),
             "modules": self.modules,
             "protocol_version": "2",
             "agent_version": AGENT_VERSION,
