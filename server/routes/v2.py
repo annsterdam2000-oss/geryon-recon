@@ -16,6 +16,7 @@ import db
 from logic import recompute_parents
 from notify import notify_task_done
 from geryon_core.contracts import ResultEnvelope, TaskEnvelope
+from geryon_core.constants import TASK_LEASE_SECONDS
 from geryon_core.persistence import ResultConflictError
 from geryon_core.task_lifecycle import TaskTransitionError, prepare_task_retry, record_task_event, transition_task
 
@@ -44,7 +45,6 @@ def _task_page(task_id: str, *, module=None, status=None, target=None, limit=100
     )
 
 
-TASK_LEASE_SECONDS = 120
 DEFAULT_MAX_ATTEMPTS = 3
 
 
