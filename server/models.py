@@ -22,8 +22,8 @@ class RegisterResp(BaseModel):
 
 
 class TaskReq(BaseModel):
-    task_type: str
-    target: str
+    task_type: str = Field(min_length=1, max_length=96)
+    target: str = Field(min_length=1, max_length=2048)
 
 
 class HeartbeatReq(BaseModel):                  # ← новое
