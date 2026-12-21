@@ -12,7 +12,7 @@ def module_telegram(target: str) -> dict:
     result = {"target": target}
 
     username = target.strip()
-    username = re.sub(r"^https?://t\\.me/", "", username, flags=re.IGNORECASE)
+    username = re.sub(r"^https?://t\.me/", "", username, flags=re.IGNORECASE)
     username = username.lstrip("@").strip().split("?")[0].split("/")[0]
 
     if not re.fullmatch(r"[a-zA-Z0-9_]{5,32}", username):
