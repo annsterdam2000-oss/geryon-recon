@@ -104,6 +104,7 @@ def load_from_db():
             "last_seen": b["last_seen"],
             "current_task": None,
             "first_seen": b.get("first_seen"),
+            "api_token_hash": b.get("api_token_hash"),
         }
 
     # Загружаем задачи
