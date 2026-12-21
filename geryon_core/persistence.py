@@ -323,3 +323,14 @@ class SQLiteResultStore:
     def delete_for_task(self, task_id: str) -> int:
         """Delete canonical results for a single task."""
         return self.delete_for_tasks([task_id])
+
+    def delete_orphaned_results(self) -> int:
+        """Remove result rows whose owning task no longer exists."""
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                "DELETE FROM results WHERE task_id NOT IN (SELECT task_id FROM tasks)"
+            )
+            deleted = cursor.rowcount
+            connection.commit()
+        return int(deleted)
