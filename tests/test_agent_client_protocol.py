@@ -191,6 +191,7 @@ def test_hardware_telemetry_is_throttled_to_thirty_seconds(monkeypatch, client_m
 
 
 def test_agent_does_not_share_local_username_by_default(monkeypatch, client_module):
+    monkeypatch.setattr(client_module.sysinfo, "collect", lambda: {})
     monkeypatch.delenv("GERYON_AGENT_SHARE_USERNAME", raising=False)
     monkeypatch.setattr(client_module.getpass, "getuser", lambda: "local-user")
     client = client_module.ServerClient("http://localhost:5555", ["domain"])
@@ -198,6 +199,7 @@ def test_agent_does_not_share_local_username_by_default(monkeypatch, client_modu
 
 
 def test_agent_username_sharing_requires_explicit_opt_in(monkeypatch, client_module):
+    monkeypatch.setattr(client_module.sysinfo, "collect", lambda: {})
     monkeypatch.setenv("GERYON_AGENT_SHARE_USERNAME", "true")
     monkeypatch.setattr(client_module.getpass, "getuser", lambda: "local-user")
     client = client_module.ServerClient("http://localhost:5555", ["domain"])
