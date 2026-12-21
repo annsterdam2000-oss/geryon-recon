@@ -211,7 +211,6 @@ def cleanup():
                         task["error"] = "agent lease expired; maximum attempts reached"
                         task["finished_at"] = now
                     else:
-                        from geryon_core.task_lifecycle import transition_task
                         transition_task(task, "pending", actor="scheduler", event="task:lease_expired", details={"attempt": attempt})
                         task["bot_id"] = None
                         task["started_at"] = None
