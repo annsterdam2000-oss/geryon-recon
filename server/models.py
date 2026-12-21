@@ -1,6 +1,6 @@
 # server/models.py
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class RegisterReq(BaseModel):
@@ -22,8 +22,16 @@ class RegisterResp(BaseModel):
 
 
 class TaskReq(BaseModel):
-    task_type: str
-    target: str
+    task_type: str = Field(min_length=1, max_length=96)
+    target: str = Field(min_length=1, max_length=2048)
+
+    @field_validator("target")
+    @classmethod
+    def target_must_not_be_blank(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("target must not be blank")
+        return normalized
 
 
 class HeartbeatReq(BaseModel):                  # ← новое
