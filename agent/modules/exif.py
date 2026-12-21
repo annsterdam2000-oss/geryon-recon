@@ -4,6 +4,7 @@ import io
 import os
 import warnings
 from fractions import Fraction
+from pathlib import Path
 
 from PIL import Image, ExifTags
 
@@ -12,6 +13,7 @@ from ._scope import request_public_http
 IMAGE_TIMEOUT = 15
 IMAGE_MAX_SIZE = 20 * 1024 * 1024  # 20 MB
 IMAGE_MAX_PIXELS = 40_000_000
+EXIF_ALLOWED_DIR = os.environ.get("GERYON_EXIF_ALLOWED_DIR", "").strip()
 
 
 def module_exif(target: str) -> dict:
@@ -102,14 +104,25 @@ def _download_image(url: str) -> bytes | dict:
 
 
 def _read_local_image(path: str) -> bytes | dict:
-    if not os.path.isfile(path):
-        return {"error": "file not found"}
+    if not EXIF_ALLOWED_DIR:
+        return {"error": "local image access is disabled; configure GERYON_EXIF_ALLOWED_DIR"}
     try:
-        size = os.path.getsize(path)
+        allowed_root = Path(EXIF_ALLOWED_DIR).expanduser().resolve()
+        candidate = Path(path).expanduser().resolve(strict=True)
+        if not candidate.is_relative_to(allowed_root):
+            return {"error": "image path is outside GERYON_EXIF_ALLOWED_DIR"}
+        if not candidate.is_file():
+            return {"error": "image path is not a regular file"}
+        size = candidate.stat().st_size
         if size > IMAGE_MAX_SIZE:
             return {"error": f"file too large ({size} bytes)"}
-        with open(path, "rb") as file_obj:
-            return file_obj.read(IMAGE_MAX_SIZE + 1)
+        with candidate.open("rb") as file_obj:
+            data = file_obj.read(IMAGE_MAX_SIZE + 1)
+        if len(data) > IMAGE_MAX_SIZE:
+            return {"error": f"file too large (>{IMAGE_MAX_SIZE} bytes)"}
+        return data
+    except FileNotFoundError:
+        return {"error": "file not found"}
     except Exception as exc:
         return {"error": f"file read failed: {type(exc).__name__}"}
 
