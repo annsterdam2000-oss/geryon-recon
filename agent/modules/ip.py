@@ -1,11 +1,23 @@
 # agent/modules/ip.py
+"""Public IP metadata lookup, compatible with both 1.x and the 2.x SDK."""
+
 import dns.resolver
 import dns.reversename
 import requests
 
+from geryon_core import ModuleContext
 
-def module_ip(target: str) -> dict:
-    target = target.strip()
+
+def _target_value(target: str | ModuleContext) -> str:
+    """Extract the same plain target from either the legacy or SDK call shape."""
+    value = target.target.value if isinstance(target, ModuleContext) else target
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("IP target must be a non-empty string")
+    return value.strip()
+
+
+def module_ip(target: str | ModuleContext) -> dict:
+    target = _target_value(target)
     result = {"target": target}
 
     # --- 1. Гео/провайдер через ip-api.com ---
@@ -19,7 +31,7 @@ def module_ip(target: str) -> dict:
             },
             timeout=10,
         )
-        
+
         if r.status_code == 429:
             result["geo_error"] = "ip-api rate limit (429)"
         elif r.status_code != 200:
@@ -51,7 +63,7 @@ def module_ip(target: str) -> dict:
                     result["geo_error"] = data.get("message", "unknown error")
             except ValueError:
                 result["geo_error"] = "invalid JSON from ip-api"
-                
+
     except requests.exceptions.Timeout:
         result["geo_error"] = "ip-api timeout"
     except Exception as e:
@@ -88,3 +100,8 @@ def module_ip(target: str) -> dict:
         result["whois_error"] = str(e)
 
     return result
+
+
+# The registry passes ModuleContext to this module on the v2 execution path.
+# The function still accepts a string for legacy 1.x callers.
+module_ip.__geryon_context_api__ = True
