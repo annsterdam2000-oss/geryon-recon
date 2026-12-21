@@ -38,7 +38,14 @@ class ServerClient:
         api_token = os.getenv("GERYON_API_TOKEN")
         if (
             not api_token
-            or api_token == "change_this_to_a_long_random_secret"
+            or api_token in {
+    "change_this_to_a_long_random_secret",
+    "REPLACE_WITH_A_RANDOM_SECRET_AT_LEAST_32_CHARACTERS",
+    "changeme",
+    "change-me",
+    "secret",
+    "password",
+}
             or len(api_token) < 32
         ):
             raise RuntimeError(
