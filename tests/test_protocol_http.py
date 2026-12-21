@@ -301,3 +301,51 @@ def test_result_listing_rejects_pages_over_the_response_byte_budget(monkeypatch)
         asyncio.run(v2.list_results(limit=100, offset=0))
 
     assert getattr(exc.value, "status_code", None) == 413
+
+
+
+def test_legacy_agent_cannot_claim_a_task_already_pinned_to_protocol_v2():
+    BOTS.clear()
+    TASKS.clear()
+    BOTS["legacy-agent"] = {
+        "protocol_version": "1",
+        "modules": ["domain"],
+        "module_versions": {"domain": "legacy-1.x"},
+        "current_task": None,
+    }
+    TASKS["v2-task"] = {
+        "task_id": "v2-task",
+        "task_type": "domain",
+        "target": "example.org",
+        "status": "pending",
+        "protocol_version": "2",
+    }
+
+    assert agent_routes._find_task_for_bot("legacy-agent") is None
+    assert TASKS["v2-task"]["status"] == "pending"
+
+
+def test_v2_task_cannot_be_completed_through_legacy_result_endpoint():
+    BOTS.clear()
+    TASKS.clear()
+    BOTS["v2-agent"] = {"protocol_version": "2", "current_task": "v2-task"}
+    TASKS["v2-task"] = {
+        "task_id": "v2-task",
+        "task_type": "domain",
+        "target": "example.org",
+        "status": "running",
+        "protocol_version": "2",
+        "bot_id": "v2-agent",
+        "attempt": 1,
+    }
+
+    response = asyncio.run(agent_routes.result(ResultReq(
+        task_id="v2-task",
+        bot_id="v2-agent",
+        status="done",
+        result={"forged_legacy_result": True},
+    )))
+
+    assert response["ok"] is False
+    assert "v2 result endpoint" in response["error"]
+    assert TASKS["v2-task"]["status"] == "running"
