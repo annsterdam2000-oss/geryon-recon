@@ -1,5 +1,10 @@
 [![Участник XERJ Corpus Hub](https://hub.xerj.org/contributors/annsterdam2000-oss/badge.svg)](https://hub.xerj.org/contributors/annsterdam2000-oss)
 
+![Stars](https://rapture-sign.annsterdam2000.workers.dev/github/annsterdam2000-oss/geryon-recon/stars)
+![License](https://rapture-sign.annsterdam2000.workers.dev/github/annsterdam2000-oss/geryon-recon/license)
+![Build](https://rapture-sign.annsterdam2000.workers.dev/github/annsterdam2000-oss/geryon-recon/build)
+![Last update](https://rapture-sign.annsterdam2000.workers.dev/github/annsterdam2000-oss/geryon-recon/updated)
+
 # Geryon Recon
 
 **Распределённая система для сбора и обработки данных из открытых источников.**
